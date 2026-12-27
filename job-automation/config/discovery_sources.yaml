@@ -1,0 +1,142 @@
+# Multi-Channel Job Discovery Configuration
+# Strictly filtered downstream for remote-only & India/global-remote eligibility.
+
+search_keywords:
+  - "AI Systems Engineer"
+  - "Applied AI Engineer"
+  - "AI Agent Engineer"
+  - "LLM Engineer"
+  - "AI Infrastructure Engineer"
+  - "Generative AI Engineer"
+  - "Python Backend Engineer"
+  - "Forward Deployed Engineer"
+  - "FastAPI"
+  - "LangGraph"
+
+remote_apis:
+  remotive:
+    enabled: true
+    url: "https://remotive.com/api/remote-jobs?category=software-dev&limit=60"
+  remoteok:
+    enabled: true
+    url: "https://remoteok.com/api"
+  arbeitnow:
+    enabled: true
+    url: "https://www.arbeitnow.com/api/job-board-api"
+
+ats_boards:
+  # Verified & global-remote / India-remote public ATS JSON boards (1 best-fit role applied per org)
+  greenhouse:
+    - slug: "appen"
+      company: "Appen"
+    - slug: "databricks"
+      company: "Databricks"
+    - slug: "twilio"
+      company: "Twilio"
+    - slug: "coinbase"
+      company: "Coinbase"
+    - slug: "sourcegraph91"
+      company: "Sourcegraph"
+    - slug: "stackblitz"
+      company: "StackBlitz"
+    - slug: "canonical"
+      company: "Canonical"
+    - slug: "turing"
+      company: "Turing"
+    - slug: "stabilityai"
+      company: "Stability AI"
+    - slug: "wikimedia"
+      company: "Wikimedia Foundation"
+    - slug: "roblox"
+      company: "Roblox"
+    - slug: "gitlab"
+      company: "GitLab"
+    - slug: "elastic"
+      company: "Elastic"
+    - slug: "remotecom"
+      company: "Remote"
+    - slug: "mongodb"
+      company: "MongoDB"
+    - slug: "vercel"
+      company: "Vercel"
+    - slug: "assemblyai"
+      company: "AssemblyAI"
+    - slug: "togetherai"
+      company: "Together AI"
+    - slug: "scaleai"
+      company: "Scale AI"
+    - slug: "anthropic"
+      company: "Anthropic"
+  lever:
+    - slug: "metabase"
+      company: "Metabase"
+    - slug: "fly"
+      company: "Fly.io"
+  ashby:
+    - slug: "supabase"
+      company: "Supabase"
+    - slug: "zapier"
+      company: "Zapier"
+    - slug: "elevenlabs"
+      company: "ElevenLabs"
+    - slug: "railway"
+      company: "Railway"
+    - slug: "braintrust"
+      company: "Braintrust"
+    - slug: "prefect"
+      company: "Prefect"
+    - slug: "roboflow"
+      company: "Roboflow"
+    - slug: "unstructured"
+      company: "Unstructured"
+    - slug: "posthog"
+      company: "PostHog"
+    - slug: "linear"
+      company: "Linear"
+    - slug: "perplexity"
+      company: "Perplexity"
+    - slug: "langchain"
+      company: "LangChain"
+    - slug: "replit"
+      company: "Replit"
+    - slug: "cohere"
+      company: "Cohere"
+    - slug: "langfuse"
+      company: "Langfuse"
+    - slug: "modal"
+      company: "Modal"
+    - slug: "livekit"
+      company: "LiveKit"
+    - slug: "e2b"
+      company: "E2B"
+    - slug: "firecrawl"
+      company: "Firecrawl"
+    - slug: "resend"
+      company: "Resend"
+    - slug: "raycast"
+      company: "Raycast"
+    - slug: "vapi"
+      company: "Vapi"
+    - slug: "render"
+      company: "Render"
+
+gmail_intake:
+  enabled: true
+  queries:
+    - "newer_than:14d (interview OR recruiter OR hiring OR application OR opportunity) (AI OR LLM OR Python OR Backend OR Engineer)"
+    - "newer_than:14d (from:wellfound OR from:linkedin OR from:lever OR from:greenhouse OR from:ashbyhq OR from:naukri)"
+  max_messages_per_query: 10
+
+interactive_boards:
+  linkedin:
+    name: "LinkedIn Remote AI/Backend (India / Global)"
+    search_url: "https://www.linkedin.com/jobs/search/?keywords=AI%20Engineer%20OR%20LLM%20Engineer%20OR%20FastAPI&f_WT=2&location=India"
+  wellfound:
+    name: "Wellfound Remote AI/Python Startups"
+    search_url: "https://wellfound.com/role/r/artificial-intelligence-engineer?remote=true"
+  yc_workatastartup:
+    name: "YC Work at a Startup (Remote AI/Backend)"
+    search_url: "https://www.workatastartup.com/jobs?remote=only&query=AI%20Python%20FastAPI"
+  naukri:
+    name: "Naukri Remote AI / Python Backend (India)"
+    search_url: "https://www.naukri.com/ai-engineer-python-fastapi-jobs?wfhType=2"

@@ -1,0 +1,15 @@
+{
+  "stories": [
+    {
+      "story_id": "STY-001",
+      "project_id": "enterprise-ai-gateway",
+      "title": "Fixing multi-replica gateway reconciliation races",
+      "situation": "Concurrent API replicas reconciled tenant budgets and allow-lists against LiteLLM.",
+      "task": "Prevent stale writes and enforce strict tenant model access.",
+      "action": "Replaced compare-and-set with Oracle row locks held read-to-commit, a DB-clock leader lease, and two-layer empty allow-list checks.",
+      "result": "Passed concurrency tests with zero stale writes or unrestricted model leaks.",
+      "confidentiality": "approved_for_applications",
+      "tags": ["concurrency", "oracle", "litellm", "multi-tenant"]
+    }
+  ]
+}

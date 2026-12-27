@@ -1,0 +1,7 @@
+{
+  "projects": [
+    {"project_id": "enterprise-ai-gateway", "title": "Enterprise AI Gateway Control Plane", "status": "production"},
+    {"project_id": "doc-intelligence-saas", "title": "DocPilot Document Intelligence SaaS", "status": "production"},
+    {"project_id": "finsight-oss", "title": "FinSight Multi-Agent Research Platform", "status": "public_open_source"}
+  ]
+}

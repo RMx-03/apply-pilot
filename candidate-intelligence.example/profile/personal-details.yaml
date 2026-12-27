@@ -1,0 +1,158 @@
+full_name: "Alex Rivera"
+first_name: "Alex"
+last_name: "Rivera"
+headline: "AI Systems Engineer | Python & Backend Platforms"
+years_of_experience_primary: "2.5"
+years_of_experience_secondary: "2"
+years_of_experience_foundational: "1"
+years_of_experience_whole: "2"
+months_of_experience_part: "6"
+resume_filename: "resume.pdf"
+current_company: "Northstar Cloud"
+current_title: "AI Systems Engineer"
+english_level: "C1"
+english_proficiency: "Fluent (C2)"
+seniority_level: "Mid-Level"
+
+contact:
+  email: "alex.rivera@example.com"
+  phone: "+91 9800000000"
+  phone_national: "9800000000"
+
+location:
+  city: "Bengaluru"
+  state: "Karnataka"
+  country: "India"
+  timezone: "UTC+5:30"
+  display: "Bengaluru, India (Remote)"
+  timezone_label: "Bengaluru, India (IST, UTC+5:30)"
+
+links:
+  github: "https://github.com/alex-rivera-dev"
+  github_handle: "alex-rivera-dev"
+  linkedin: "https://linkedin.com/in/alex-rivera-dev"
+  portfolio: "https://alexrivera.dev"
+
+github_identities:
+  logins: ["alex-rivera-dev"]
+  name_hints: ["alex rivera", "alex-rivera"]
+  email_hints: ["alex.rivera@example.com", "alex-rivera-dev"]
+
+work_authorization:
+  passport_country: "India"
+  nationality: "Indian"
+  over_18: true
+  legally_authorized_in_residence: true
+  requires_visa_sponsorship: false
+  right_to_work_source: "Citizen"
+
+demographics:
+  pronouns: "They/Them"
+  gender: "Prefer not to say"
+  veteran_status: "Not a veteran"
+  race_ethnicity: "Prefer not to say"
+
+drafting_highlights:
+  years_phrase: "2.5 years"
+  general_summary: >-
+    I am an AI Systems and Python Backend Engineer based in Bengaluru, India with 2.5 years of production
+    experience. At Northstar Cloud, I built multi-tenant FastAPI, PostgreSQL, Oracle, LiteLLM, and LangGraph
+    agent services alongside a Java Spring Boot BFF. Earlier at PulseFlow Systems I shipped workflow automation
+    and payment middleware, and I maintain public repos at https://github.com/alex-rivera-dev.
+  proof_java_spring: >-
+    At Northstar Cloud, I owned the Java 21 and Spring Boot BFF for a LangGraph/MCP agent on AWS ECS Fargate
+    with Oracle write-back and SSE streaming, plus the FastAPI, Oracle VPD, and LiteLLM gateway control plane.
+    For public code, see FinSight (https://github.com/alex-rivera-dev/FinSight).
+  proof_rag_voice: >-
+    At Northstar Cloud, I built the backend for DocPilot, a document OCR and analytics product on FastAPI,
+    PostgreSQL, Redis, and Celery. Earlier at CivicSpark Labs, I built a Node.js and Express backend with
+    LangChain and Gemini RAG plus Redis memory and Cloud TTS on Cloud Run. Public benchmark:
+    https://github.com/alex-rivera-dev/incident-bench.
+  proof_fullstack: >-
+    At Northstar Cloud, I built backend APIs and billing workflows on DocPilot (FastAPI, PostgreSQL, Redis),
+    and earlier at CivicSpark Labs shipped full-stack apps with REST APIs, auth, and WebSocket chat.
+    For inspectable code, see FinSight (https://github.com/alex-rivera-dev/FinSight).
+  proof_payments_workflows: >-
+    At PulseFlow Systems, I built an async SQLAlchemy payout middleware with webhook idempotency and a
+    FastAPI/Redis/FastMCP workflow engine. At Northstar Cloud, I also shipped subscription billing and
+    Redis/Celery credit metering. Public repo: https://github.com/alex-rivera-dev/FinSight.
+  proof_default_even: >-
+    At Northstar Cloud, I built the multi-tenant Oracle VPD and race-free LiteLLM gateway reconciler for an
+    enterprise agent platform and owned the Spring Boot BFF for a LangGraph/MCP agent.
+    For public code, see FinSight (https://github.com/alex-rivera-dev/FinSight).
+  proof_default_odd: >-
+    At Northstar Cloud, I authored the core backend for DocPilot (FastAPI, LangGraph, OCR, automated tests),
+    and at PulseFlow Systems built a FastAPI/Redis/FastMCP automation platform.
+    For public code, see IncidentBench (https://github.com/alex-rivera-dev/incident-bench).
+  work_samples: |-
+    Enterprise production work (private repos, architecture available to discuss):
+    1. Northstar Cloud - Multi-tenant FastAPI, Oracle VPD, and LiteLLM gateway control plane, Spring Boot BFF for a LangGraph/MCP agent on AWS ECS Fargate, and DocPilot backend (FastAPI, OCR, Redis, Celery).
+    2. PulseFlow Systems - FastAPI/Redis/FastMCP automation platform and async SQLAlchemy payout middleware with idempotent webhooks.
+
+    Publicly inspectable repositories (https://github.com/alex-rivera-dev):
+    1. FinSight (https://github.com/alex-rivera-dev/FinSight) - Multi-agent research app with FastAPI, PostgreSQL, Redis, and SSE streaming.
+    2. IncidentBench (https://github.com/alex-rivera-dev/incident-bench) - Dockerized SRE incident triage benchmark for AI agents.
+    Portfolio: https://alexrivera.dev
+  open_source_projects: >-
+    My primary production work is in private enterprise repos at Northstar Cloud: a multi-tenant Oracle VPD
+    and LiteLLM gateway control plane, a Spring Boot BFF for a LangGraph/MCP agent on AWS ECS Fargate, and
+    DocPilot (FastAPI, OCR, Redis, Celery). At PulseFlow Systems, I also built a FastAPI/FastMCP platform
+    and idempotent payout middleware. Publicly inspectable repos at https://github.com/alex-rivera-dev include
+    FinSight and IncidentBench.
+  cover_letter_p2_java: >-
+    At Northstar Cloud, I owned the Java and Spring Boot BFF for a LangGraph/MCP agent on AWS ECS Fargate
+    with Oracle write-back, content-hash deduplication, and SSE streaming relay. I also built the Oracle VPD
+    connection pool and race-free LiteLLM gateway reconciler with row locks, leader leases, and OpenTelemetry tracing.
+  cover_letter_p2_rag: >-
+    At Northstar Cloud, I built the backend for DocPilot, an AI analytics and document OCR SaaS product on
+    FastAPI, LangGraph, Gemini OCR, PostgreSQL, Redis, and Celery. I also built the multi-tenant Oracle VPD
+    and LiteLLM control plane on our enterprise agent platform.
+  cover_letter_p2_default: >-
+    At Northstar Cloud, I built the multi-tenant Oracle VPD and race-free LiteLLM reconciler for an enterprise
+    agent platform, owned the Spring Boot BFF for a LangGraph/MCP agent on AWS ECS Fargate, and authored core
+    services on DocPilot (FastAPI, OCR, PostgreSQL, Redis, Celery).
+  cover_letter_p3_rag: >-
+    Earlier at CivicSpark Labs, I built Node.js and Express AI tutoring services with LangChain, Gemini RAG,
+    Redis memory, and Cloud TTS on Cloud Run. For publicly inspectable code, I also maintain FinSight
+    (https://github.com/alex-rivera-dev/FinSight).
+  cover_letter_p3_fullstack: >-
+    Earlier at CivicSpark Labs, I shipped client-facing full-stack web apps with REST APIs, authentication,
+    database schemas, and persistent WebSocket chat. For publicly inspectable code, I maintain FinSight
+    (https://github.com/alex-rivera-dev/FinSight).
+  cover_letter_p3_default: >-
+    At PulseFlow Systems, I built a FastAPI, Redis, and FastMCP workflow planning platform alongside an async
+    SQLAlchemy payout middleware with webhook idempotency. For publicly inspectable code, see IncidentBench
+    (https://github.com/alex-rivera-dev/incident-bench) and FinSight (https://github.com/alex-rivera-dev/FinSight).
+  subjective_answers:
+    system_integration: >-
+      At Northstar Cloud, I owned the Spring Boot BFF integrating a FastAPI LangGraph/MCP agent with Oracle
+      write-back on AWS ECS Fargate, handling tenant VPD scoping, identity caching, and SSE streaming relay.
+
+      Separately on our LiteLLM gateway reconciler, concurrency tests showed compare-and-set alone could leave
+      stale gateway versions while Oracle reported synced. I moved to an Oracle row lock held read-to-commit
+      plus a DB-clock leader lease and drift audits.
+    most_impressive: >-
+      At Northstar Cloud, I built the multi-tenant Oracle VPD control plane and race-free LiteLLM gateway
+      reconciler for an enterprise agent platform. Every agent routed through strict per-tenant budgets,
+      rate limits, and model allow-lists backed by row locks, a database-clock leader lease, and OpenTelemetry traces.
+
+      For publicly inspectable code, I maintain FinSight (https://github.com/alex-rivera-dev/FinSight) on
+      FastAPI, PostgreSQL, Redis, and SSE streaming.
+    incident: >-
+      Two production issues at Northstar Cloud stand out. First, on our Oracle-to-LiteLLM gateway reconciler,
+      concurrency tests showed compare-and-set alone could leave stale versions while Oracle reported synced,
+      and an empty allow-list silently allowed all models. I moved to row locks held read-to-commit, a DB-clock
+      leader lease, drift audits, and two-layer allow-list checks.
+
+      Second, on DocPilot, synchronous LLM code-execution sandboxes were blocking the FastAPI event loop.
+      I moved execution off the event loop, stripped host secrets from sandboxes, and added concurrency tests.
+    tradeoff: >-
+      On an enterprise agent project at Northstar Cloud, we had to decide whether the Python LangGraph agent
+      should write directly to Oracle or route through a dedicated Spring Boot BFF.
+
+      Direct writes would have shipped faster, but tenant VPD scoping and audit trails would have been fragile.
+      I owned the Spring Boot BFF with idempotent write-back and SSE streaming so both teams shipped cleanly.
+    remote_async: >-
+      I have worked in fully remote engineering teams across multiple timezones for over two years. Because
+      schedules only overlapped for a few hours each day, I keep context written down clearly through small
+      pull requests, automated tests, and concrete proposals so teammates can review and unblock work asynchronously.

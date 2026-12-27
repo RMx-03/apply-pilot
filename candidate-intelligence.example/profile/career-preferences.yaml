@@ -1,0 +1,32 @@
+work_mode: "remote_only"
+target_locations: ["Remote (Worldwide)", "Remote (India)"]
+home_country: "India"
+max_yoe_target: 4
+employment_types: ["full-time", "contract"]
+notice_period:
+  days: 30
+  currently_serving: false
+  display: "30 days (not serving)"
+current_compensation:
+  amount_inr_annual: 800000
+  label: "8 LPA INR"
+expected_compensation:
+  minimum_floor_inr_annual: 1000000
+  default_inr_numeric: "1600000"
+  default_inr_lakhs: "16"
+  default_usd_annual: "45000"
+  default_usd_current_annual: "9500"
+  default_usd_monthly: "2000"
+  default_usd_current_monthly: "800"
+  default_eur_annual_label: "45,000 EUR gross/year (flexible by market band)"
+  default_hourly_usd: "25"
+preferred_roles:
+  - ai-systems-engineer
+  - applied-ai-engineer
+  - ai-agent-engineer
+  - llm-engineer
+  - python-backend-engineer
+  - ai-infrastructure-engineer
+  - generative-ai-engineer
+  - machine-learning-engineer
+  - forward-deployed-engineer

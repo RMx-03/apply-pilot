@@ -1,0 +1,73 @@
+domains:
+  - domain: "AI & Agent Systems"
+    skills:
+      - name: "Python"
+        level: "production"
+        aliases: ["python3"]
+      - name: "LangGraph"
+        level: "production"
+        aliases: ["langgraph"]
+      - name: "LangChain"
+        level: "production"
+        aliases: ["langchain"]
+      - name: "MCP"
+        level: "production"
+        aliases: ["model context protocol", "fastmcp"]
+      - name: "RAG"
+        level: "production"
+        aliases: ["retrieval augmented generation"]
+      - name: "LiteLLM"
+        level: "production"
+        aliases: ["litellm"]
+      - name: "Amazon Bedrock"
+        level: "production"
+        aliases: ["bedrock"]
+      - name: "Gemini"
+        level: "production"
+        aliases: ["google gemini"]
+      - name: "OCR"
+        level: "production"
+        aliases: ["vision-language", "vlm"]
+      - name: "LLM"
+        level: "production"
+        aliases: ["llms", "large language model", "openai", "claude"]
+  - domain: "Backend & Data"
+    skills:
+      - name: "FastAPI"
+        level: "production"
+        aliases: ["fastapi"]
+      - name: "Spring Boot"
+        level: "production"
+        aliases: ["java", "spring"]
+      - name: "Node.js"
+        level: "production"
+        aliases: ["nodejs", "express"]
+      - name: "PostgreSQL"
+        level: "production"
+        aliases: ["postgres", "pgvector"]
+      - name: "Oracle"
+        level: "production"
+        aliases: ["oracle 26ai", "vpd"]
+      - name: "Redis"
+        level: "production"
+        aliases: ["redis"]
+      - name: "Celery"
+        level: "production"
+        aliases: ["celery"]
+      - name: "TypeScript"
+        level: "production"
+        aliases: ["react", "next.js"]
+  - domain: "Cloud & Reliability"
+    skills:
+      - name: "AWS"
+        level: "production"
+        aliases: ["ecs", "fargate", "s3", "cloudwatch"]
+      - name: "Docker"
+        level: "production"
+        aliases: ["docker compose", "containers"]
+      - name: "OpenTelemetry"
+        level: "production"
+        aliases: ["otel", "observability"]
+      - name: "GitHub Actions"
+        level: "production"
+        aliases: ["ci/cd", "pytest"]

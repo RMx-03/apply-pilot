@@ -1,0 +1,31 @@
+{
+  "claims": [
+    {
+      "claim_id": "CLM-GW-001",
+      "project_id": "enterprise-ai-gateway",
+      "statement": "Built multi-tenant Oracle VPD connection pooling and a race-free LiteLLM gateway reconciler using row locks and DB-clock leader leases.",
+      "verification_status": "verified",
+      "confidence": "high",
+      "confidentiality": "approved_for_applications",
+      "tags": ["oracle", "litellm", "multi-tenant", "fastapi", "gateway"]
+    },
+    {
+      "claim_id": "CLM-DOC-001",
+      "project_id": "doc-intelligence-saas",
+      "statement": "Built Gemini OCR document ingestion pipelines, Redis caching, Celery credit metering, and isolated sandbox execution.",
+      "verification_status": "verified",
+      "confidence": "high",
+      "confidentiality": "approved_for_applications",
+      "tags": ["ocr", "gemini", "fastapi", "redis", "celery", "docker"]
+    },
+    {
+      "claim_id": "CLM-OSS-001",
+      "project_id": "finsight-oss",
+      "statement": "Maintains FinSight, an open-source multi-agent research platform with PostgreSQL, Redis, and automated CI tests.",
+      "verification_status": "verified",
+      "confidence": "high",
+      "confidentiality": "publicly_shareable",
+      "tags": ["open source", "langgraph", "postgresql", "fastapi", "react"]
+    }
+  ]
+}

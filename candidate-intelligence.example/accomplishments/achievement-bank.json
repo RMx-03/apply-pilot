@@ -1,0 +1,24 @@
+{
+  "achievements": [
+    {
+      "achievement_id": "ACH-001",
+      "project_id": "enterprise-ai-gateway",
+      "title": "Race-free multi-tenant LLM gateway reconciler",
+      "summary": "Eliminated stale-version races and empty allow-list bypasses across concurrent replicas using Oracle row locks and leader leases.",
+      "verification_status": "verified",
+      "confidence": "high",
+      "confidentiality": "approved_for_applications",
+      "tags": ["litellm", "oracle", "concurrency", "security", "bedrock"]
+    },
+    {
+      "achievement_id": "ACH-002",
+      "project_id": "doc-intelligence-saas",
+      "title": "Event-loop safe OCR and code sandbox backend",
+      "summary": "Moved synchronous LLM sandbox runs off the FastAPI event loop, stripped host secrets, and added Redis caching for repeat dashboard queries.",
+      "verification_status": "verified",
+      "confidence": "high",
+      "confidentiality": "approved_for_applications",
+      "tags": ["fastapi", "ocr", "redis", "security", "docker"]
+    }
+  ]
+}

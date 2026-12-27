@@ -1,0 +1,12 @@
+{
+  "project_id": "finsight-oss",
+  "title": "FinSight Multi-Agent Research Platform",
+  "summary": "Publicly inspectable research app built with FastAPI, LangGraph, PostgreSQL, React, Redis, and SSE streaming with deterministic calculations and automated CI tests.",
+  "stack": ["Python", "FastAPI", "LangGraph", "PostgreSQL", "React", "TypeScript", "Redis", "Docker"],
+  "tags": ["open source", "multi-agent", "fastapi", "postgresql", "react", "sse"],
+  "descriptions": {
+    "screening_answer": "FinSight (https://github.com/alex-rivera-dev/FinSight) is a public multi-agent research app built on FastAPI, PostgreSQL, Redis, and SSE streaming."
+  },
+  "confidentiality": "publicly_shareable",
+  "verification_status": "verified"
+}

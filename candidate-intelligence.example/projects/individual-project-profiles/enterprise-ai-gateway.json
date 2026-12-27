@@ -1,0 +1,12 @@
+{
+  "project_id": "enterprise-ai-gateway",
+  "title": "Enterprise AI Gateway Control Plane",
+  "summary": "Multi-tenant Oracle VPD connection pool, FastAPI control-plane APIs, and race-free LiteLLM gateway reconciler with row locks, leader leases, and OpenTelemetry tracing.",
+  "stack": ["Python", "FastAPI", "Oracle", "LiteLLM", "Amazon Bedrock", "Java", "Spring Boot", "AWS ECS Fargate", "OpenTelemetry"],
+  "tags": ["multi-tenant", "llm gateway", "bedrock", "oracle", "spring boot", "agent", "observability"],
+  "descriptions": {
+    "screening_answer": "At Northstar Cloud, I built the multi-tenant Oracle VPD connection pool and race-free LiteLLM gateway reconciler alongside a Java Spring Boot BFF for a LangGraph/MCP agent on AWS ECS Fargate."
+  },
+  "confidentiality": "approved_for_applications",
+  "verification_status": "verified"
+}

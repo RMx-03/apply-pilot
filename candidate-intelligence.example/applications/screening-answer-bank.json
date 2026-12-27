@@ -1,0 +1,27 @@
+{
+  "generated_at": "2026-12-01",
+  "answers": [
+    {
+      "question_id": "SCR-001",
+      "question": "Tell us about yourself.",
+      "short_answer": "I am Alex Rivera, an AI Systems and Backend Engineer with 2.5 years of experience building multi-tenant AI platforms, LLM gateways, and FastAPI/Spring Boot backends.",
+      "answer": "I am Alex Rivera, an AI Systems and Backend Engineer based in Bengaluru, India with 2.5 years of experience building production AI platforms and backend services. At Northstar Cloud, I built a multi-tenant Oracle VPD and LiteLLM gateway control plane, owned a Java Spring Boot BFF for a LangGraph/MCP agent, and contributed core services to DocPilot (FastAPI, OCR, Redis, Celery). Earlier at PulseFlow Systems and CivicSpark Labs, I built workflow automation, payout middleware, and RAG tutoring backends. Outside work, I maintain FinSight and IncidentBench at https://github.com/alex-rivera-dev.",
+      "tags": ["introduction", "summary", "background"],
+      "supporting_claim_ids": ["CLM-GW-001", "CLM-DOC-001", "CLM-OSS-001"],
+      "verification_status": "verified",
+      "confidence": "high",
+      "confidentiality": "approved_for_applications"
+    },
+    {
+      "question_id": "SCR-008",
+      "question": "Why are you a suitable candidate for this position?",
+      "short_answer": "I focus on shipping production AI systems with strict tenant isolation, reliable backends, deterministic evaluation, and clear architecture.",
+      "answer": "I focus on making AI systems reliable inside real production constraints rather than prompt-only demos. At Northstar Cloud, I built a race-free Oracle-to-LiteLLM gateway reconciler, owned a Spring Boot BFF for a LangGraph/MCP agent on AWS ECS Fargate, and engineered OCR and sandboxed execution pipelines on DocPilot. Earlier at PulseFlow Systems I shipped idempotent payout middleware and FastMCP workflow automation, and I share public code on FinSight and IncidentBench at https://github.com/alex-rivera-dev.",
+      "tags": ["fit", "why hire", "value proposition"],
+      "supporting_claim_ids": ["CLM-GW-001", "CLM-DOC-001", "CLM-OSS-001"],
+      "verification_status": "verified",
+      "confidence": "high",
+      "confidentiality": "approved_for_applications"
+    }
+  ]
+}

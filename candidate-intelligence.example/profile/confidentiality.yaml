@@ -1,0 +1,11 @@
+# User-defined confidentiality rules scanned before any employer-facing output is generated or sent.
+# Copy this directory to candidate-intelligence/ and replace with your own restricted client/NDA names.
+blocked_patterns:
+  - pattern: '\bacme\s+confidential\s+client\b'
+    reason: "Example restricted client name — generalize to 'an enterprise client' externally"
+  - pattern: '\binternal-nda-vendor\b'
+    reason: "Example restricted vendor entity — do not expose in applications"
+  - pattern: 'private-client-org/'
+    reason: "Private organization repository path"
+  - pattern: 'INTERNAL-TICKET-\d{3,5}'
+    reason: "Internal issue tracker identifier"

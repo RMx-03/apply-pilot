@@ -1,0 +1,9 @@
+policy: "compulsory_fields_only"
+institutions:
+  - degree: "B.Tech in Computer Science"
+    institution: "Metro Institute of Technology"
+    location: "Bengaluru, India"
+    start_year: 2020
+    graduation_year: 2024
+    gpa: "8.4"
+    gpa_scale: "10.0"

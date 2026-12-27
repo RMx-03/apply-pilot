@@ -1,0 +1,12 @@
+{
+  "project_id": "doc-intelligence-saas",
+  "title": "DocPilot Document Intelligence SaaS",
+  "summary": "AI analytics and document OCR backend on FastAPI, LangGraph, Gemini OCR, PostgreSQL, Redis, and Celery with isolated code sandboxes and billing webhooks.",
+  "stack": ["Python", "FastAPI", "LangGraph", "Gemini", "OCR", "PostgreSQL", "Redis", "Celery", "Docker"],
+  "tags": ["ocr", "vlm", "rag", "analytics", "fastapi", "celery", "redis"],
+  "descriptions": {
+    "screening_answer": "At Northstar Cloud, I built core backend services for DocPilot, combining Gemini OCR ingestion, LangGraph analytics, Redis caching, Celery metering, and isolated Linux sandboxes."
+  },
+  "confidentiality": "approved_for_applications",
+  "verification_status": "verified"
+}

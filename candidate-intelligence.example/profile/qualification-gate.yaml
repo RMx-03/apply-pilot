@@ -1,0 +1,26 @@
+live_submission_enabled: true
+candidate_reviewed_and_approved: true
+reviewed_at: "2026-12-01"
+blocking_items: []
+checks:
+  documents_processed:
+    passed: true
+    details: "Example template documents ready. Replace with your own files inside candidate-intelligence/."
+  github_repositories_analyzed:
+    passed: true
+    details: "Example repository metadata populated."
+  employment_history_consolidated:
+    passed: true
+    details: "Example employment history populated."
+  claims_validated:
+    passed: true
+    details: "Example claims validated."
+  confidentiality_rules_established:
+    passed: true
+    details: "Confidentiality rules configured in profile/confidentiality.yaml."
+  mandatory_personal_and_screening_info_confirmed:
+    passed: true
+    details: "Example screening details configured."
+  candidate_profile_review_completed:
+    passed: true
+    details: "Example profile approved for local testing."

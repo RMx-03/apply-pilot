@@ -1,0 +1,35 @@
+# Personal candidate data (keep private; copy from candidate-intelligence.example/)
+candidate-intelligence/
+profile.local.yaml
+*.local.yaml
+
+# Runtime databases, generated application packets, screenshots & logs
+job-automation/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+
+# Virtual environments & caches
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+**/.pytest_cache/
+.pytest_tmp/
+**/.pytest_tmp/
+*.egg-info/
+**/*.egg-info/
+
+# Secrets & resumes
+.env
+*.env
+*.pem
+*.key
+*.pdf
+*.docx
+.agents/
+docs/superpowers/

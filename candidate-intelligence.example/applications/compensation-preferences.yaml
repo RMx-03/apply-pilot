@@ -1,0 +1,4 @@
+minimum_floor_inr_annual: 1000000
+current_ctc_inr_annual: 800000
+usd_to_inr: 86.0
+strategy: "calibrate_to_role_and_band"

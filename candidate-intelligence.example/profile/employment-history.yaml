@@ -1,0 +1,54 @@
+generated_at: "2026-12-01"
+experience_summary:
+  total_calendar_span: "Jul 2024 - Present (~2.5 years)"
+  honest_seniority_assessment:
+    primary_level: "Mid-Level / Engineer II (2-3 years experience)"
+    stretch_levels: "Senior Engineer at early-stage startups"
+    not_suited_for_yet: "Staff / Principal roles requiring 6+ years"
+
+roles:
+  - id: northstar-cloud
+    company: "Northstar Cloud"
+    title: "AI Systems Engineer"
+    employment_type: "Contract"
+    work_mode: "Remote"
+    start_date: "2026-01"
+    end_date: "Present"
+    is_current: true
+    verification_status: "verified"
+    confidence: "high"
+    confidentiality: "approved_for_applications"
+    summary: "Multi-tenant AI platform infrastructure, LLM gateway reconciliation, and document intelligence SaaS."
+    associated_projects: ["enterprise-ai-gateway", "doc-intelligence-saas"]
+    key_verified_contributions:
+      - "Built multi-tenant Oracle VPD connection pool and race-free LiteLLM gateway reconciler with row locks and leader leases."
+      - "Owned Java Spring Boot BFF for a LangGraph/MCP agent on AWS ECS Fargate with idempotent Oracle write-back."
+      - "Authored core backend services for DocPilot (FastAPI, LangGraph, OCR, Redis, Celery)."
+
+  - id: pulseflow-systems
+    company: "PulseFlow Systems"
+    title: "Applied AI & Backend Engineer"
+    employment_type: "Contract"
+    work_mode: "Remote"
+    start_date: "2025-05"
+    end_date: "2025-12"
+    is_current: false
+    verification_status: "verified"
+    confidence: "high"
+    confidentiality: "approved_for_applications"
+    summary: "FastAPI/Redis/FastMCP workflow automation and async SQLAlchemy payout middleware."
+    associated_projects: ["enterprise-ai-gateway"]
+
+  - id: civicspark-labs
+    company: "CivicSpark Labs"
+    title: "Software Engineer"
+    employment_type: "Full-time"
+    work_mode: "Remote"
+    start_date: "2024-07"
+    end_date: "2025-04"
+    is_current: false
+    verification_status: "verified"
+    confidence: "high"
+    confidentiality: "approved_for_applications"
+    summary: "Full-stack Node.js/Express apps with Gemini RAG, Cloud TTS on Cloud Run, and WebSocket chat."
+    associated_projects: ["finsight-oss"]
