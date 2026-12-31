@@ -315,8 +315,8 @@ REJECTION_PATTERNS = [
         r"regret\s+to\s+inform|we\s+regret\s+(?:that|to)|"
         r"(?:position|role|job|opening|vacancy)\s+(?:is|has\s+been)\s+(?:no\s+longer\s+(?:available|open)|not\s+available|closed|filled|paused|on\s+hold|cancelled|canceled)|"
         r"(?:position|role|requirement|opening|vacancy)\s+has\s+been\s+(?:closed|filled)|"
-        r"we\s+have\s+(?:since\s+)?filled\s+(?:the|this)\s+(?:position|role)|"
-        r"no\s+longer\s+accepting\s+applications|"
+        r"we(?:'ve|\s+have)\s+(?:since\s+)?(?:filled|closed)\s+(?:the|this)\s+(?:position|role|opening|job)|"
+        r"no\s+longer\s+(?:accepting|taking)\s+applications|"
         r"no\s+longer\s+hiring|"
         r"not\s+currently\s+hiring|"
         r"(?:currently\s+)?not\s+(?:looking\s+to\s+fill|filling|actively\s+hiring|hiring\s+for)\s+(?:this|the|any)\s+(?:role|position|opening)|"
@@ -336,35 +336,76 @@ ASSESSMENT_COMPLETED_PATTERNS = [
     re.compile(
         r"completed\s+assessments?\s+for\s+your\s+application|"
         r"you\s+have\s+completed\s+the\s+assessments?|"
+        r"thank\s*you\s+for\s+completing\s+(?:the|your|our)\s+assessments?|"
+        r"your\s+workplace\s+insights|"
         r"assessment\s+(?:has\s+been\s+)?completed|"
         r"no\s+further\s+action\s+is\s+required\s+from\s+you",
         re.IGNORECASE,
     ),
 ]
 
-SUPPORT_AUTO_REPLY_PATTERNS = [
+ASSESSMENT_VENDOR_DOMAINS = (
+    "criteriacorp.com",
+    "hackerrank.com",
+    "codesignal.com",
+    "codility.com",
+    "testgorilla.com",
+    "coderbyte.com",
+    "hirevue.com",
+)
+
+WRONG_CONTACT_PATTERNS = [
     re.compile(
-        r"rate\s+your\s+support\s+experience|"
+        r"wrong\s+(?:email|address|inbox|department|team)|"
+        r"not\s+the\s+right\s+(?:email|address|inbox|channel|person|team)|"
+        r"this\s+(?:email|address|inbox|channel)\s+is\s+(?:only\s+)?for\s+(?:customer\s+)?(?:support|help|billing|sales|members)|"
+        r"can(?:'t|not)\s+(?:reopen\s+applications|pass\s+notes|forward)\s+[^.!?\n]{0,60}\bhiring\b|"
+        r"for\s+job\s+openings?,\s*please\s+use\s+[^.!?\n]{0,80}\bofficial\s+channels\b|"
+        r"please\s+(?:contact|email|reach\s+out\s+to)\s+[^.!?\n]{0,80}\b(?:instead|for\s+(?:hiring|recruiting|careers|job))|"
+        r"reaching\s+out\s+to\s+[^\n]{0,60}\b(?:member\s+support|customer\s+support|support\s+team)\b|"
+        r"rate\s+your\s+(?:support\s+experience|overall\s+satisfaction)|"
         r"help\s+us\s+serve\s+you\s+better|"
         r"how\s+would\s+you\s+rate\s+(?:the\s+)?support|"
         r"customer\s+satisfaction\s+survey|"
         r"your\s+(?:support\s+)?request\s*\(#?\d+\)\s+has\s+been\s+received|"
         r"support\s+ticket\s*#?\d+|"
-        r"reaching\s+out\s+to\s+[^\n]{0,60}\bmember\s+support\b|"
         r"we\s+have\s+created\s+#?\d+\s+to\s+track\s+this\s+conversation|"
-        r"this\s+channel\s+is\s+only\s+for\s+support|"
         r"pude\s+ayudarte\s+con\s+lo\s+que\s+necesitabas|"
         r"canal\s+de\s+experiencia|"
-        r"centro\s+de\s+ayuda",
+        r"centro\s+de\s+ayuda|"
+        r"equipo\s+de\s+soporte",
         re.IGNORECASE,
     ),
 ]
+
+AUTO_REPLY_PATTERNS = [
+    re.compile(
+        r"^\s*(?:automatic\s+reply|auto[- ]?reply|out\s+of\s+(?:the\s+)?office|\booo\b|away\s+from\s+email)\b|"
+        r"year[- ]end\s+break|"
+        r"observing\s+public\s+holidays|"
+        r"traveling\s+internationally|"
+        r"no\s+access\s+to\s+email|"
+        r"limited\s+availability\s+for\s+urgent|"
+        r"this\s+message\s+was\s+automatically\s+generated|"
+        r"automated\s+(?:reply|response|message)|"
+        r"thanks?\s+for\s+getting\s+in\s+touch\s+with\s+the\s+talent\s+acquisition|"
+        r"thank\s*you\s+for\s+reaching\s+out\s+to\s+us\.\s*we\s+value\s+your\s+message|"
+        r"we\s+will\s+read\s+your\s+application\s+carefully\s+and\s+reply\s+if|"
+        r"we(?:'ve|\s+have)\s+received\s+your\s+message\s+and\s+will\s+(?:get\s+back|be\s+in\s+touch)",
+        re.IGNORECASE,
+    ),
+]
+
+SUPPORT_SENDER_LOCALS = frozenset({"support", "soporte", "help", "helpdesk", "members", "care", "service", "cx", "cs", "tickets"})
+
+SUPPORT_AUTO_REPLY_PATTERNS = WRONG_CONTACT_PATTERNS
 
 OFFER_PATTERNS = [
     re.compile(r"offer\s+letter|pleased\s+to\s+offer|formal\s+offer|extend\s+an\s+offer", re.IGNORECASE),
 ]
 
 ACTIONABLE_STAGES = frozenset({"offer", "interview_invite", "action_required", "email_found_review"})
+OUTREACH_ACTIONABLE_STAGES = frozenset({"offer", "interview_invite", "action_required", "replied", "wrong_contact"})
 
 BULK_HIRING_GMAIL_QUERY = (
     "in:inbox -in:sent -in:drafts -in:spam -in:trash newer_than:45d "
@@ -617,6 +658,7 @@ def _normalize_gmail_message_dict(m: dict[str, Any]) -> dict[str, Any] | None:
         "email_url": email_url,
         "subject": headers.get("subject", "(no subject)").strip() or "(no subject)",
         "from": headers.get("from", "Unknown").strip() or "Unknown",
+        "to": headers.get("to", "").strip(),
         "date": date_hdr,
         "timestamp": dt.timestamp() if dt else None,
         "list_unsubscribe": bool(headers.get("list-unsubscribe")),
@@ -705,7 +747,242 @@ def _strip_conditional_boilerplate(body: str) -> str:
 
 def is_support_auto_reply(subject: str, body: str) -> bool:
     blob = _normalize_quotes(f"{subject or ''}\n{(body or '')[:1500]}")
-    return any(p.search(blob) for p in SUPPORT_AUTO_REPLY_PATTERNS)
+    return any(p.search(blob) for p in WRONG_CONTACT_PATTERNS)
+
+
+def is_wrong_contact_email(msg: dict[str, Any]) -> bool:
+    from_disp, sender_email = _extract_sender_email(msg.get("from") or "")
+    local = sender_email.split("@", 1)[0].lower() if "@" in sender_email else ""
+    if local in SUPPORT_SENDER_LOCALS:
+        return True
+    if re.search(r"\b(?:member\s+support|customer\s+support|support\s+team|help\s*desk|soporte)\b", from_disp, re.IGNORECASE):
+        return True
+    blob = _normalize_quotes(f"{msg.get('subject') or ''}\n{_strip_quoted_reply(msg.get('body') or msg.get('snippet') or '')[:1800]}")
+    if any(p.search(blob) for p in WRONG_CONTACT_PATTERNS):
+        return True
+    if re.search(r"\bsupport\b", from_disp, re.IGNORECASE) and re.search(r"\b(?:ticket|survey|satisfaction|support)\b", blob, re.IGNORECASE):
+        return True
+    return False
+
+
+def is_auto_reply_email(msg: dict[str, Any]) -> bool:
+    auto_hdr = (msg.get("auto_submitted") or "").strip().lower()
+    if auto_hdr and auto_hdr != "no":
+        return True
+    _, sender_email = _extract_sender_email(msg.get("from") or "")
+    if re.search(r"(?:^|\+)(?:noreply|no-reply|donotreply)@", sender_email, re.IGNORECASE):
+        return True
+    subj = _normalize_quotes(msg.get("subject") or "")
+    body = _strip_quoted_reply(msg.get("body") or msg.get("snippet") or "")[:1800]
+    if any(p.search(subj) for p in AUTO_REPLY_PATTERNS):
+        return True
+    if any(p.search(body) for p in AUTO_REPLY_PATTERNS):
+        return True
+    return False
+
+
+def extract_redirect_target(text: str, original_email: str = "") -> dict[str, str]:
+    """Extract an alternate hiring email and/or careers portal URL suggested in a reply body."""
+    raw = _strip_quoted_reply(text or "")
+    orig_low = (original_email or "").strip().lower()
+    own_email = (os.environ.get("APPLY_PILOT_EMAIL") or "").strip().lower()
+    skip_prefixes = ("mailer-daemon@", "postmaster@") + ((own_email,) if own_email else ())
+    emails: list[str] = []
+    for m in re.finditer(r"\b([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,15})\b", raw):
+        addr = m.group(1).strip().lower()
+        local = addr.split("@", 1)[0]
+        if addr == orig_low or addr.startswith(skip_prefixes):
+            continue
+        if any(tok in local for tok in ("noreply", "no-reply", "donotreply", "unsubscribe", "privacy", "legal", "billing", "support", "soporte")):
+            continue
+        if addr not in emails:
+            emails.append(addr)
+
+    hiring_kw = ("job", "career", "hiring", "talent", "recruit", "people", "hr", "founder", "eng")
+    emails.sort(key=lambda e: 0 if any(k in e.split("@", 1)[0] for k in hiring_kw) else 1)
+
+    redirect_url = ""
+    for m in re.finditer(r"https?://[^\s<>\"')\]]+", raw):
+        u = m.group(0).rstrip(".,;:)")
+        ul = u.lower()
+        if any(bad in ul for bad in ("wa.me/", "survey.", "hsforms.com", "centrodeayuda", "unsubscribe", "linkedin.com/in/", "twitter.com", "x.com", "mailto:")):
+            continue
+        if any(good in ul for good in ("career", "/jobs", "jobs.", "ashbyhq.com", "greenhouse.io", "lever.co", "breezy.hr", "teamtailor.com", "recruitee.com", "pinpointhq.com", "pyjamahr.com", "careers-page.com", "flowmingo.ai", "workable.com")):
+            redirect_url = u
+            break
+
+    return {
+        "redirect_email": emails[0] if emails else "",
+        "redirect_url": redirect_url,
+    }
+
+
+def _normalize_subject_for_match(subject: str) -> str:
+    s = _normalize_quotes(subject or "").strip()
+    while True:
+        s2 = re.sub(r"^\s*(?:re|fwd|fw)\s*:\s*", "", s, flags=re.IGNORECASE)
+        if s2 == s:
+            break
+        s = s2
+    return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+
+def _fetch_recent_sent_replies(gmail_bin: str, *, max_messages: int = 150) -> list[dict[str, Any]]:
+    """Fetch recent Gmail Sent messages to auto-detect replies to recruiter action items."""
+    msgs, _errs = _fetch_query_messages(gmail_bin, "in:sent newer_than:45d", max_messages=max_messages)
+    out: list[dict[str, Any]] = []
+    for m in msgs:
+        out.append(
+            {
+                "id": m.get("id") or "",
+                "thread_id": m.get("thread_id") or "",
+                "subject": m.get("subject") or "",
+                "subject_norm": _normalize_subject_for_match(m.get("subject") or ""),
+                "timestamp": m.get("timestamp") or 0.0,
+                "to": (m.get("to") or "").lower(),
+            }
+        )
+    return out
+
+
+def _match_sent_reply(
+    inbound_thread_id: str,
+    inbound_subject: str,
+    inbound_ts: float,
+    sent_msgs: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    if not sent_msgs:
+        return None
+    subj_norm = _normalize_subject_for_match(inbound_subject)
+    best: dict[str, Any] | None = None
+    best_ts = -1.0
+    for s in sent_msgs:
+        s_ts = float(s.get("timestamp") or 0.0)
+        if inbound_ts > 0 and s_ts > 0 and s_ts <= inbound_ts + 5.0:
+            continue
+        is_reply_subj = bool(re.match(r"^\s*(?:re|fwd|fw)\s*:", (s.get("subject") or "").strip(), re.IGNORECASE))
+        same_thread = bool(inbound_thread_id and s.get("thread_id") == inbound_thread_id)
+        s_norm = s.get("subject_norm") or ""
+        same_subject = bool(
+            subj_norm
+            and s_norm
+            and len(subj_norm) >= 12
+            and (s_norm == subj_norm or (len(subj_norm) >= 24 and len(s_norm) >= 24 and (s_norm.startswith(subj_norm[:24]) or subj_norm.startswith(s_norm[:24]))))
+        )
+        if (same_thread or (same_subject and is_reply_subj)) and s_ts > best_ts:
+            best = s
+            best_ts = s_ts
+    return best
+
+
+def _match_assessment_completion(
+    company: str,
+    inbound_ts: float,
+    assessment_msgs: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    comp_compact = re.sub(r"[^a-z0-9]", "", (company or "").lower())
+    if len(comp_compact) < 4 or not assessment_msgs:
+        return None
+    for m in assessment_msgs:
+        m_ts = float(m.get("timestamp") or 0.0)
+        if inbound_ts > 0 and m_ts > 0 and m_ts < inbound_ts - 300:
+            continue
+        blob_compact = re.sub(r"[^a-z0-9]", "", f"{m.get('subject') or ''} {m.get('body') or m.get('snippet') or ''}".lower())
+        if comp_compact in blob_compact:
+            return m
+    return None
+
+
+def _extract_thread_id_from_url(url: str) -> str:
+    m = re.search(r"#(?:all|inbox|sent)/([A-Za-z0-9]+)", url or "")
+    return m.group(1) if m else ""
+
+
+def _resolve_action_state(
+    *,
+    stage: str,
+    actionable_stages: frozenset[str],
+    msg_id: str,
+    msg_ts: float,
+    thread_id: str,
+    subject: str,
+    company: str,
+    prev_action_state: str,
+    prev_completed_msg_id: str,
+    prev_completed_ts: float,
+    prev_completed_via: str,
+    prev_note: str,
+    sent_msgs: list[dict[str, Any]],
+    assessment_msgs: list[dict[str, Any]],
+    newest_assessment_done: bool = False,
+) -> dict[str, Any]:
+    if stage not in actionable_stages:
+        if newest_assessment_done:
+            return {
+                "action_state": "completed",
+                "action_completed_at": datetime.now(timezone.utc).isoformat(),
+                "action_completed_msg_id": msg_id,
+                "action_completed_ts": msg_ts,
+                "action_completed_via": "auto_assessment_confirm",
+                "action_note": "Assessment completion email received",
+            }
+        return {
+            "action_state": "none",
+            "action_completed_at": "",
+            "action_completed_msg_id": "",
+            "action_completed_ts": 0.0,
+            "action_completed_via": "",
+            "action_note": "",
+        }
+
+    same_or_older = bool(
+        prev_action_state in ("completed", "dismissed", "rerouted")
+        and (
+            (msg_id and prev_completed_msg_id and msg_id == prev_completed_msg_id)
+            or (msg_ts > 0 and prev_completed_ts > 0 and msg_ts <= prev_completed_ts + 60)
+            or (not msg_id and prev_completed_msg_id == "")
+        )
+    )
+    if same_or_older:
+        return {
+            "action_state": prev_action_state,
+            "action_completed_at": None,
+            "action_completed_msg_id": prev_completed_msg_id,
+            "action_completed_ts": prev_completed_ts,
+            "action_completed_via": prev_completed_via,
+            "action_note": prev_note,
+        }
+
+    sent_hit = _match_sent_reply(thread_id, subject, msg_ts, sent_msgs)
+    if sent_hit:
+        return {
+            "action_state": "completed",
+            "action_completed_at": datetime.now(timezone.utc).isoformat(),
+            "action_completed_msg_id": msg_id,
+            "action_completed_ts": msg_ts,
+            "action_completed_via": "auto_gmail_reply",
+            "action_note": f"Replied in Gmail ({sent_hit.get('subject', '')[:60]})",
+        }
+
+    assess_hit = _match_assessment_completion(company, msg_ts, assessment_msgs)
+    if assess_hit:
+        return {
+            "action_state": "completed",
+            "action_completed_at": datetime.now(timezone.utc).isoformat(),
+            "action_completed_msg_id": msg_id,
+            "action_completed_ts": msg_ts,
+            "action_completed_via": "auto_assessment_confirm",
+            "action_note": f"Assessment completed ({assess_hit.get('subject', '')[:60]})",
+        }
+
+    return {
+        "action_state": "pending",
+        "action_completed_at": "",
+        "action_completed_msg_id": "",
+        "action_completed_ts": 0.0,
+        "action_completed_via": "",
+        "action_note": "",
+    }
 
 
 def classify_application_email(subject: str, body: str) -> dict[str, Any]:
@@ -1033,7 +1310,12 @@ def _fetch_bulk_hiring_messages(gmail_bin: str, *, max_messages: int = 250) -> t
                 pass
 
 
-def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> dict[str, Any]:
+def check_application_emails(
+    db: ApplicationDB,
+    *,
+    max_per_company: int = 5,
+    include_sent_replies: bool | None = None,
+) -> dict[str, Any]:
     """Actively query Gmail (read-only) in bulk and strictly match acknowledgments/follow-ups per application."""
     gmail_bin = shutil.which("gmail.cmd") or shutil.which("gmail")
     records = db.list_application_records()
@@ -1050,11 +1332,16 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
             "errors": ["gmail CLI not found on PATH"],
         }
 
+    if include_sent_replies is None:
+        include_sent_replies = not bool(os.environ.get("PYTEST_CURRENT_TEST"))
+
     all_msgs, errors = _fetch_bulk_hiring_messages(gmail_bin, max_messages=max(250, len(records) * 2))
-    if not os.environ.get("PYTEST_CURRENT_TEST"):
+    sent_msgs: list[dict[str, Any]] = []
+    if include_sent_replies:
         rej_msgs, rej_errs = _fetch_query_messages(gmail_bin, BULK_REJECTION_GMAIL_QUERY, max_messages=200)
         errors.extend(rej_errs)
         all_msgs = list(all_msgs) + list(rej_msgs)
+        sent_msgs = _fetch_recent_sent_replies(gmail_bin, max_messages=150)
     if errors and not all_msgs:
         return {
             "checked": len(records),
@@ -1069,6 +1356,7 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
         }
     # Deduplicate by Gmail message ID and pre-filter obvious non-application noise
     unique_msgs: list[dict[str, Any]] = []
+    assessment_done_msgs: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
     for idx, m in enumerate(all_msgs):
         mid = m.get("id") or f"anon-{idx}"
@@ -1077,6 +1365,20 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
         seen_ids.add(mid)
         if not is_non_application_email(m):
             unique_msgs.append(m)
+            _, s_addr = _extract_sender_email(m.get("from") or "")
+            s_dom = s_addr.split("@", 1)[1].lower() if "@" in s_addr else ""
+            if any(s_dom == vd or s_dom.endswith("." + vd) for vd in ASSESSMENT_VENDOR_DOMAINS):
+                blob = f"{m.get('subject') or ''}\n{m.get('body') or m.get('snippet') or ''}"
+                if any(p.search(blob) for p in ASSESSMENT_COMPLETED_PATTERNS):
+                    assessment_done_msgs.append(m)
+
+    if include_sent_replies:
+        assess_q = "in:inbox -in:sent newer_than:45d (" + " OR ".join(f"from:{d}" for d in ASSESSMENT_VENDOR_DOMAINS) + ")"
+        a_msgs, _a_errs = _fetch_query_messages(gmail_bin, assess_q, max_messages=50)
+        for m in a_msgs:
+            blob = f"{m.get('subject') or ''}\n{m.get('body') or m.get('snippet') or ''}"
+            if any(p.search(blob) for p in ASSESSMENT_COMPLETED_PATTERNS):
+                assessment_done_msgs.append(m)
 
     # Assign each message exclusively to its single highest-confidence matching application record
     msgs_by_job: dict[str, list[dict[str, Any]]] = {r["job_id"]: [] for r in records}
@@ -1107,14 +1409,57 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
         prev_stage = (rec.get("email_stage") or "awaiting_ack").strip()
         prev_subject = (rec.get("email_ack_subject") or "").strip()
         prev_url = (rec.get("email_thread_url") or "").strip()
+        prev_action_state = (rec.get("action_state") or "none").strip()
+        prev_comp_mid = (rec.get("action_completed_msg_id") or "").strip()
+        prev_comp_ts = float(rec.get("action_completed_ts") or 0.0)
+        prev_comp_via = (rec.get("action_completed_via") or "").strip()
+        prev_note = (rec.get("action_note") or "").strip()
 
         matched_msgs = msgs_by_job.get(jid) or []
         if not matched_msgs:
-            # Preserve historical matched email state when messages age past the Gmail lookback window
-            # (never wipe a previously recorded ack/interview/rejection back to awaiting_ack).
             has_prior_match = prev_ack or (prev_stage not in ("", "awaiting_ack")) or bool(prev_subject)
             if has_prior_match:
-                updated = db.touch_application_email_checked(jid)
+                if prev_stage in ACTIONABLE_STAGES and (sent_msgs or assessment_done_msgs):
+                    prev_tid = _extract_thread_id_from_url(prev_url)
+                    prev_dt = _parse_iso_or_rfc_datetime(rec.get("email_ack_date"))
+                    prev_ts = float(rec.get("latest_email_ts") or (prev_dt.timestamp() if prev_dt else 0.0))
+                    act = _resolve_action_state(
+                        stage=prev_stage,
+                        actionable_stages=ACTIONABLE_STAGES,
+                        msg_id=rec.get("latest_email_msg_id") or prev_tid,
+                        msg_ts=prev_ts,
+                        thread_id=prev_tid,
+                        subject=prev_subject,
+                        company=company,
+                        prev_action_state=prev_action_state,
+                        prev_completed_msg_id=prev_comp_mid,
+                        prev_completed_ts=prev_comp_ts,
+                        prev_completed_via=prev_comp_via,
+                        prev_note=prev_note,
+                        sent_msgs=sent_msgs,
+                        assessment_msgs=assessment_done_msgs,
+                    )
+                    if act["action_state"] != prev_action_state:
+                        updated = db.update_application_email_status(
+                            jid,
+                            email_ack_received=prev_ack,
+                            email_stage=prev_stage,
+                            email_ack_subject=prev_subject,
+                            email_ack_date=rec.get("email_ack_date") or "",
+                            email_ack_snippet=rec.get("email_ack_snippet") or "",
+                            email_thread_url=prev_url,
+                            follow_up_actions=rec.get("follow_up_actions") or [],
+                            action_state=act["action_state"],
+                            action_completed_at=act["action_completed_at"],
+                            action_completed_msg_id=act["action_completed_msg_id"],
+                            action_completed_ts=act["action_completed_ts"],
+                            action_completed_via=act["action_completed_via"],
+                            action_note=act["action_note"],
+                        )
+                    else:
+                        updated = db.touch_application_email_checked(jid)
+                else:
+                    updated = db.touch_application_email_checked(jid)
                 matched_total += 1
                 results.append(
                     {
@@ -1144,6 +1489,7 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
                 email_ack_snippet="No acknowledgment email received yet in Gmail.",
                 email_thread_url="",
                 follow_up_actions=default_actions,
+                action_state="none",
             )
             results.append(
                 {
@@ -1177,6 +1523,27 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
         new_stage = best_cls["stage"]
         new_ack = bool(best_cls["ack"])
         new_subject = (best_msg.get("subject") or "").strip()
+        best_mid = (best_msg.get("id") or best_msg.get("thread_id") or "").strip()
+        best_ts = float(best_msg.get("timestamp") or 0.0)
+        best_tid = (best_msg.get("thread_id") or _extract_thread_id_from_url(email_url)).strip()
+
+        act = _resolve_action_state(
+            stage=new_stage,
+            actionable_stages=ACTIONABLE_STAGES,
+            msg_id=best_mid,
+            msg_ts=best_ts,
+            thread_id=best_tid,
+            subject=new_subject,
+            company=company,
+            prev_action_state=prev_action_state,
+            prev_completed_msg_id=prev_comp_mid,
+            prev_completed_ts=prev_comp_ts,
+            prev_completed_via=prev_comp_via,
+            prev_note=prev_note,
+            sent_msgs=sent_msgs,
+            assessment_msgs=assessment_done_msgs,
+            newest_assessment_done=newest_assessment_done,
+        )
 
         if new_ack or new_stage != "awaiting_ack":
             matched_total += 1
@@ -1186,9 +1553,10 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
             or (new_stage != prev_stage)
             or (new_subject != prev_subject)
             or (bool(email_url) and email_url != prev_url)
+            or (act["action_state"] != prev_action_state)
         )
         if changed:
-            if new_stage in ACTIONABLE_STAGES:
+            if new_stage in ACTIONABLE_STAGES and act["action_state"] not in ("completed", "dismissed"):
                 new_replies += 1
             elif new_stage == "rejected":
                 new_rejections += 1
@@ -1201,6 +1569,7 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
                     "title": rec.get("title", ""),
                     "prev_stage": prev_stage,
                     "stage": new_stage,
+                    "action_state": act["action_state"],
                     "subject": new_subject,
                     "email_url": email_url,
                 }
@@ -1215,6 +1584,14 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
             email_ack_snippet=snippet,
             email_thread_url=email_url,
             follow_up_actions=best_cls["actions"],
+            latest_email_msg_id=best_mid,
+            latest_email_ts=best_ts,
+            action_state=act["action_state"],
+            action_completed_at=act["action_completed_at"],
+            action_completed_msg_id=act["action_completed_msg_id"],
+            action_completed_ts=act["action_completed_ts"],
+            action_completed_via=act["action_completed_via"],
+            action_note=act["action_note"],
         )
         if new_stage == "interview_invite":
             db.set_status(jid, "interviewing")
@@ -1251,7 +1628,7 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
             }
         )
 
-    outreach_summary = check_outreach_replies(db, gmail_bin)
+    outreach_summary = check_outreach_replies(db, gmail_bin, sent_msgs=sent_msgs)
 
     return {
         "checked": len(records),
@@ -1405,11 +1782,16 @@ def extract_dsn_bounce_info(msg: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def check_outreach_replies(db: ApplicationDB, gmail_bin: str) -> dict[str, Any]:
-    """Check Gmail inbox for replies and DSN bounces/delays to sent direct outreach emails."""
+def check_outreach_replies(
+    db: ApplicationDB,
+    gmail_bin: str,
+    *,
+    sent_msgs: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Check Gmail inbox for replies, auto-replies, wrong-contact redirects, and DSN bounces."""
     sent_items = db.list_outreach_emails(status="sent")
     if not sent_items or not gmail_bin:
-        return {"checked": 0, "updated_count": 0, "replies_found": 0, "bounces_found": 0, "errors": []}
+        return {"checked": 0, "updated_count": 0, "replies_found": 0, "wrong_contact_found": 0, "auto_replies_found": 0, "bounces_found": 0, "errors": []}
 
     # Query by corporate root domain (catches founder alias replies like alex@co.ai replying to jobs@co.ai)
     # and by exact email for freemail senders.
@@ -1440,7 +1822,7 @@ def check_outreach_replies(db: ApplicationDB, gmail_bin: str) -> dict[str, Any]:
                 continue
             if mid:
                 seen_mids.add(mid)
-            if not is_non_application_email(m) and not is_support_auto_reply(m.get("subject") or "", m.get("body") or m.get("snippet") or ""):
+            if not is_non_application_email(m):
                 fetched.append(m)
 
     # Also fetch Mail Delivery Subsystem bounce / delay notifications
@@ -1460,8 +1842,11 @@ def check_outreach_replies(db: ApplicationDB, gmail_bin: str) -> dict[str, Any]:
 
     updated_count = 0
     replies_found = 0
+    wrong_contact_found = 0
+    auto_replies_found = 0
     bounces_found = 0
     unchecked_ids: list[str] = []
+    sent_list = sent_msgs or []
 
     for item in sent_items:
         oid = item["outreach_id"]
@@ -1471,7 +1856,11 @@ def check_outreach_replies(db: ApplicationDB, gmail_bin: str) -> dict[str, Any]:
         sent_dt = _parse_iso_or_rfc_datetime(item.get("sent_at"))
         prev_stage = (item.get("reply_stage") or "awaiting_reply").strip()
         prev_subj = (item.get("reply_subject") or "").strip()
-        prev_snip = (item.get("reply_snippet") or "").strip()
+        prev_action_state = (item.get("action_state") or "none").strip()
+        prev_comp_mid = (item.get("action_completed_msg_id") or "").strip()
+        prev_comp_ts = float(item.get("action_completed_ts") or 0.0)
+        prev_comp_via = (item.get("action_completed_via") or "").strip()
+        prev_note = (item.get("action_note") or "").strip()
 
         candidates: list[dict[str, Any]] = []
         for m in fetched:
@@ -1490,19 +1879,74 @@ def check_outreach_replies(db: ApplicationDB, gmail_bin: str) -> dict[str, Any]:
                 candidates.append(m)
 
         if candidates:
-            candidates.sort(key=lambda x: x.get("timestamp") or 0.0, reverse=True)
+            candidates.sort(
+                key=lambda x: (
+                    0 if is_wrong_contact_email(x) else (1 if is_auto_reply_email(x) else 2),
+                    x.get("timestamp") or 0.0,
+                ),
+                reverse=True,
+            )
             latest = candidates[0]
-            cls = classify_application_email(latest.get("subject") or "", latest.get("body") or "")
-            stage = cls["stage"]
-            if stage in ("email_found_review", "acknowledged"):
-                stage = "replied"
-            replies_found += 1
-
             subj = (latest.get("subject") or "").strip()
-            snippet = latest.get("snippet") or " ".join((latest.get("body") or "").splitlines()[:4])[:280]
-            turl = latest.get("email_url") or item.get("gmail_thread_url") or ""
+            body = latest.get("body") or ""
+            redir = extract_redirect_target(body, original_email=target_email)
 
-            if stage != prev_stage or subj != prev_subj:
+            cls = classify_application_email(subj, body)
+            _, latest_sender_addr = _extract_sender_email(latest.get("from") or "")
+            latest_local = latest_sender_addr.split("@", 1)[0].lower() if "@" in latest_sender_addr else ""
+            is_explicit_support_sender = latest_local in SUPPORT_SENDER_LOCALS
+            if cls["stage"] == "rejected":
+                stage = "rejected"
+            elif is_explicit_support_sender and is_wrong_contact_email(latest):
+                stage = "wrong_contact"
+                wrong_contact_found += 1
+            elif cls["stage"] in ("offer", "interview_invite"):
+                stage = cls["stage"]
+                replies_found += 1
+            elif is_auto_reply_email(latest):
+                stage = "auto_reply"
+                auto_replies_found += 1
+            elif is_wrong_contact_email(latest):
+                stage = "wrong_contact"
+                wrong_contact_found += 1
+            else:
+                stage = cls["stage"]
+                if stage in ("email_found_review", "acknowledged"):
+                    stage = "replied"
+                replies_found += 1
+
+            if not redir["redirect_email"] or not redir["redirect_url"]:
+                for cm in candidates[1:]:
+                    alt = extract_redirect_target(cm.get("body") or "", original_email=target_email)
+                    if not redir["redirect_email"] and alt["redirect_email"]:
+                        redir["redirect_email"] = alt["redirect_email"]
+                    if not redir["redirect_url"] and alt["redirect_url"]:
+                        redir["redirect_url"] = alt["redirect_url"]
+
+            snippet = latest.get("snippet") or " ".join(body.splitlines()[:4])[:280]
+            turl = latest.get("email_url") or item.get("gmail_thread_url") or ""
+            latest_mid = (latest.get("id") or latest.get("thread_id") or "").strip()
+            latest_ts = float(latest.get("timestamp") or 0.0)
+            latest_tid = (latest.get("thread_id") or _extract_thread_id_from_url(turl)).strip()
+
+            act = _resolve_action_state(
+                stage=stage,
+                actionable_stages=OUTREACH_ACTIONABLE_STAGES,
+                msg_id=latest_mid,
+                msg_ts=latest_ts,
+                thread_id=latest_tid,
+                subject=subj,
+                company=item.get("company") or "",
+                prev_action_state=prev_action_state,
+                prev_completed_msg_id=prev_comp_mid,
+                prev_completed_ts=prev_comp_ts,
+                prev_completed_via=prev_comp_via,
+                prev_note=prev_note,
+                sent_msgs=sent_list,
+                assessment_msgs=[],
+            )
+
+            if stage != prev_stage or subj != prev_subj or act["action_state"] != prev_action_state:
                 updated_count += 1
             db.update_outreach_reply(
                 oid,
@@ -1511,17 +1955,25 @@ def check_outreach_replies(db: ApplicationDB, gmail_bin: str) -> dict[str, Any]:
                 reply_date=latest.get("date") or "",
                 reply_snippet=snippet,
                 gmail_thread_url=turl,
+                latest_reply_msg_id=latest_mid,
+                latest_reply_ts=latest_ts,
+                action_state=act["action_state"],
+                action_completed_at=act["action_completed_at"],
+                action_completed_msg_id=act["action_completed_msg_id"],
+                action_completed_ts=act["action_completed_ts"],
+                action_completed_via=act["action_completed_via"],
+                action_note=act["action_note"],
+                redirect_email=redir["redirect_email"],
+                redirect_url=redir["redirect_url"],
             )
             continue
 
-        # No human reply matched; check for DSN hard bounces / delivery delays
         dsn_cands = [
             b
             for b in bounces_by_email.get(target_email, [])
             if sent_dt is None or b.get("timestamp") is None or b["timestamp"] >= sent_dt.timestamp() - 120
         ]
         if dsn_cands:
-            # Prefer hard bounce over delay, then newest
             dsn_cands.sort(key=lambda b: (1 if b["stage"] == "bounced" else 0, b.get("timestamp") or 0.0), reverse=True)
             best_b = dsn_cands[0]
             b_stage = best_b["stage"]
@@ -1538,19 +1990,7 @@ def check_outreach_replies(db: ApplicationDB, gmail_bin: str) -> dict[str, Any]:
                 reply_date=best_b.get("date") or "",
                 reply_snippet=b_snip,
                 gmail_thread_url=b_url,
-            )
-            continue
-
-        # Clear any previously stored support-survey false positive (e.g. "Rate your support experience")
-        if prev_stage != "awaiting_reply" and is_support_auto_reply(prev_subj, prev_snip):
-            updated_count += 1
-            db.update_outreach_reply(
-                oid,
-                reply_stage="awaiting_reply",
-                reply_subject="",
-                reply_date="",
-                reply_snippet="",
-                gmail_thread_url=item.get("gmail_thread_url") or "",
+                action_state="none",
             )
             continue
 
@@ -1563,6 +2003,8 @@ def check_outreach_replies(db: ApplicationDB, gmail_bin: str) -> dict[str, Any]:
         "checked": len(sent_items),
         "updated_count": updated_count,
         "replies_found": replies_found,
+        "wrong_contact_found": wrong_contact_found,
+        "auto_replies_found": auto_replies_found,
         "bounces_found": bounces_found,
         "errors": errors,
     }

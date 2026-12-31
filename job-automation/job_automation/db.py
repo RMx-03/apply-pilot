@@ -72,6 +72,7 @@ GENERIC_ATS_ROOT_HOSTS = (
 )
 
 VALID_OUTREACH_STATUSES = {"queued", "sending", "sent", "skipped", "failed"}
+VALID_ACTION_STATES = {"none", "pending", "completed", "dismissed", "rerouted"}
 
 VALID_STATUSES = {
     "discovered",
@@ -338,9 +339,38 @@ class ApplicationDB:
     def _init_schema(self) -> None:
         with self._connect() as conn:
             conn.executescript(SCHEMA_SQL)
-            cols = {r[1] for r in conn.execute("PRAGMA table_info(application_records)").fetchall()}
-            if "email_thread_url" not in cols:
-                conn.execute("ALTER TABLE application_records ADD COLUMN email_thread_url TEXT NOT NULL DEFAULT ''")
+            app_cols = {r[1] for r in conn.execute("PRAGMA table_info(application_records)").fetchall()}
+            app_migrations = (
+                ("email_thread_url", "TEXT NOT NULL DEFAULT ''"),
+                ("latest_email_msg_id", "TEXT NOT NULL DEFAULT ''"),
+                ("latest_email_ts", "REAL NOT NULL DEFAULT 0.0"),
+                ("action_state", "TEXT NOT NULL DEFAULT 'none'"),
+                ("action_completed_at", "TEXT NOT NULL DEFAULT ''"),
+                ("action_completed_msg_id", "TEXT NOT NULL DEFAULT ''"),
+                ("action_completed_ts", "REAL NOT NULL DEFAULT 0.0"),
+                ("action_completed_via", "TEXT NOT NULL DEFAULT ''"),
+                ("action_note", "TEXT NOT NULL DEFAULT ''"),
+            )
+            for col_name, col_def in app_migrations:
+                if col_name not in app_cols:
+                    conn.execute(f"ALTER TABLE application_records ADD COLUMN {col_name} {col_def}")
+
+            out_cols = {r[1] for r in conn.execute("PRAGMA table_info(outreach_emails)").fetchall()}
+            out_migrations = (
+                ("latest_reply_msg_id", "TEXT NOT NULL DEFAULT ''"),
+                ("latest_reply_ts", "REAL NOT NULL DEFAULT 0.0"),
+                ("action_state", "TEXT NOT NULL DEFAULT 'none'"),
+                ("action_completed_at", "TEXT NOT NULL DEFAULT ''"),
+                ("action_completed_msg_id", "TEXT NOT NULL DEFAULT ''"),
+                ("action_completed_ts", "REAL NOT NULL DEFAULT 0.0"),
+                ("action_completed_via", "TEXT NOT NULL DEFAULT ''"),
+                ("action_note", "TEXT NOT NULL DEFAULT ''"),
+                ("redirect_email", "TEXT NOT NULL DEFAULT ''"),
+                ("redirect_url", "TEXT NOT NULL DEFAULT ''"),
+            )
+            for col_name, col_def in out_migrations:
+                if col_name not in out_cols:
+                    conn.execute(f"ALTER TABLE outreach_emails ADD COLUMN {col_name} {col_def}")
 
     def _row_to_job(self, row: sqlite3.Row | None) -> dict[str, Any] | None:
         if row is None:
@@ -724,15 +754,38 @@ class ApplicationDB:
         email_ack_snippet: str = "",
         email_thread_url: str = "",
         follow_up_actions: list[str] | None = None,
+        latest_email_msg_id: str | None = None,
+        latest_email_ts: float | None = None,
+        action_state: str | None = None,
+        action_completed_at: str | None = None,
+        action_completed_msg_id: str | None = None,
+        action_completed_ts: float | None = None,
+        action_completed_via: str | None = None,
+        action_note: str | None = None,
     ) -> dict[str, Any] | None:
         now = _now()
         with self._connect() as conn:
+            existing = conn.execute("SELECT * FROM application_records WHERE job_id = ?", (job_id,)).fetchone()
+            if not existing:
+                return None
+            ex = dict(existing)
+            final_msg_id = ex.get("latest_email_msg_id", "") if latest_email_msg_id is None else latest_email_msg_id
+            final_msg_ts = float(ex.get("latest_email_ts", 0.0) or 0.0) if latest_email_ts is None else float(latest_email_ts)
+            final_act_state = ex.get("action_state", "none") if action_state is None else action_state
+            final_comp_at = ex.get("action_completed_at", "") if action_completed_at is None else action_completed_at
+            final_comp_mid = ex.get("action_completed_msg_id", "") if action_completed_msg_id is None else action_completed_msg_id
+            final_comp_ts = float(ex.get("action_completed_ts", 0.0) or 0.0) if action_completed_ts is None else float(action_completed_ts)
+            final_comp_via = ex.get("action_completed_via", "") if action_completed_via is None else action_completed_via
+            final_note = ex.get("action_note", "") if action_note is None else action_note
             conn.execute(
                 """
                 UPDATE application_records
                 SET email_ack_received = ?, email_stage = ?, email_ack_subject = ?,
                     email_ack_date = ?, email_ack_snippet = ?, email_thread_url = ?,
-                    follow_up_actions_json = ?, last_email_checked_at = ?, updated_at = ?
+                    follow_up_actions_json = ?, last_email_checked_at = ?, updated_at = ?,
+                    latest_email_msg_id = ?, latest_email_ts = ?,
+                    action_state = ?, action_completed_at = ?, action_completed_msg_id = ?,
+                    action_completed_ts = ?, action_completed_via = ?, action_note = ?
                 WHERE job_id = ?
                 """,
                 (
@@ -745,8 +798,62 @@ class ApplicationDB:
                     json.dumps(follow_up_actions or [], ensure_ascii=False),
                     now,
                     now,
+                    final_msg_id,
+                    final_msg_ts,
+                    final_act_state,
+                    final_comp_at,
+                    final_comp_mid,
+                    final_comp_ts,
+                    final_comp_via,
+                    final_note,
                     job_id,
                 ),
+            )
+            row = conn.execute("SELECT * FROM application_records WHERE job_id = ?", (job_id,)).fetchone()
+        return self._row_to_app_record(row)
+
+    def set_application_action_state(
+        self,
+        job_id: str,
+        *,
+        action_state: str,
+        note: str = "",
+        completed_via: str = "manual",
+        completed_msg_id: str | None = None,
+        completed_ts: float | None = None,
+    ) -> dict[str, Any] | None:
+        if action_state not in VALID_ACTION_STATES:
+            raise ValueError(f"Invalid action_state: {action_state}")
+        now = _now()
+        with self._connect() as conn:
+            existing = conn.execute("SELECT * FROM application_records WHERE job_id = ?", (job_id,)).fetchone()
+            if not existing:
+                return None
+            ex = dict(existing)
+            if action_state in ("completed", "dismissed"):
+                comp_at = now
+                comp_mid = (ex.get("latest_email_msg_id") or "") if completed_msg_id is None else completed_msg_id
+                comp_ts = float(ex.get("latest_email_ts") or 0.0) if completed_ts is None else float(completed_ts)
+                if comp_ts <= 0.0:
+                    comp_ts = datetime.now(timezone.utc).timestamp()
+                comp_via = completed_via or "manual"
+                final_note = note.strip() or (
+                    "Marked done manually" if action_state == "completed" else "Dismissed manually"
+                )
+            else:
+                comp_at = ""
+                comp_mid = ""
+                comp_ts = 0.0
+                comp_via = ""
+                final_note = note.strip()
+            conn.execute(
+                """
+                UPDATE application_records
+                SET action_state = ?, action_completed_at = ?, action_completed_msg_id = ?,
+                    action_completed_ts = ?, action_completed_via = ?, action_note = ?, updated_at = ?
+                WHERE job_id = ?
+                """,
+                (action_state, comp_at, comp_mid, comp_ts, comp_via, final_note, now, job_id),
             )
             row = conn.execute("SELECT * FROM application_records WHERE job_id = ?", (job_id,)).fetchone()
         return self._row_to_app_record(row)
@@ -948,24 +1055,168 @@ class ApplicationDB:
         reply_date: str = "",
         reply_snippet: str = "",
         gmail_thread_url: str = "",
+        latest_reply_msg_id: str | None = None,
+        latest_reply_ts: float | None = None,
+        action_state: str | None = None,
+        action_completed_at: str | None = None,
+        action_completed_msg_id: str | None = None,
+        action_completed_ts: float | None = None,
+        action_completed_via: str | None = None,
+        action_note: str | None = None,
+        redirect_email: str | None = None,
+        redirect_url: str | None = None,
     ) -> dict[str, Any] | None:
         now = _now()
         with self._connect() as conn:
             existing = conn.execute("SELECT * FROM outreach_emails WHERE outreach_id = ?", (outreach_id,)).fetchone()
             if not existing:
                 return None
-            final_url = gmail_thread_url or existing["gmail_thread_url"]
+            ex = dict(existing)
+            final_url = gmail_thread_url or ex.get("gmail_thread_url", "")
+            final_msg_id = ex.get("latest_reply_msg_id", "") if latest_reply_msg_id is None else latest_reply_msg_id
+            final_msg_ts = float(ex.get("latest_reply_ts", 0.0) or 0.0) if latest_reply_ts is None else float(latest_reply_ts)
+            final_act_state = ex.get("action_state", "none") if action_state is None else action_state
+            final_comp_at = ex.get("action_completed_at", "") if action_completed_at is None else action_completed_at
+            final_comp_mid = ex.get("action_completed_msg_id", "") if action_completed_msg_id is None else action_completed_msg_id
+            final_comp_ts = float(ex.get("action_completed_ts", 0.0) or 0.0) if action_completed_ts is None else float(action_completed_ts)
+            final_comp_via = ex.get("action_completed_via", "") if action_completed_via is None else action_completed_via
+            final_note = ex.get("action_note", "") if action_note is None else action_note
+            final_red_email = ex.get("redirect_email", "") if redirect_email is None else redirect_email
+            final_red_url = ex.get("redirect_url", "") if redirect_url is None else redirect_url
             conn.execute(
                 """
                 UPDATE outreach_emails
                 SET reply_stage = ?, reply_subject = ?, reply_date = ?, reply_snippet = ?,
-                    gmail_thread_url = ?, last_reply_checked_at = ?, updated_at = ?
+                    gmail_thread_url = ?, last_reply_checked_at = ?, updated_at = ?,
+                    latest_reply_msg_id = ?, latest_reply_ts = ?,
+                    action_state = ?, action_completed_at = ?, action_completed_msg_id = ?,
+                    action_completed_ts = ?, action_completed_via = ?, action_note = ?,
+                    redirect_email = ?, redirect_url = ?
                 WHERE outreach_id = ?
                 """,
-                (reply_stage, reply_subject, reply_date, reply_snippet, final_url, now, now, outreach_id),
+                (
+                    reply_stage,
+                    reply_subject,
+                    reply_date,
+                    reply_snippet,
+                    final_url,
+                    now,
+                    now,
+                    final_msg_id,
+                    final_msg_ts,
+                    final_act_state,
+                    final_comp_at,
+                    final_comp_mid,
+                    final_comp_ts,
+                    final_comp_via,
+                    final_note,
+                    final_red_email,
+                    final_red_url,
+                    outreach_id,
+                ),
             )
             row = conn.execute("SELECT * FROM outreach_emails WHERE outreach_id = ?", (outreach_id,)).fetchone()
         return dict(row) if row else None
+
+    def set_outreach_action_state(
+        self,
+        outreach_id: str,
+        *,
+        action_state: str,
+        note: str = "",
+        completed_via: str = "manual",
+        completed_msg_id: str | None = None,
+        completed_ts: float | None = None,
+    ) -> dict[str, Any] | None:
+        if action_state not in VALID_ACTION_STATES:
+            raise ValueError(f"Invalid action_state: {action_state}")
+        now = _now()
+        with self._connect() as conn:
+            existing = conn.execute("SELECT * FROM outreach_emails WHERE outreach_id = ?", (outreach_id,)).fetchone()
+            if not existing:
+                return None
+            ex = dict(existing)
+            if action_state in ("completed", "dismissed", "rerouted"):
+                comp_at = now
+                comp_mid = (ex.get("latest_reply_msg_id") or "") if completed_msg_id is None else completed_msg_id
+                comp_ts = float(ex.get("latest_reply_ts") or 0.0) if completed_ts is None else float(completed_ts)
+                if comp_ts <= 0.0:
+                    comp_ts = datetime.now(timezone.utc).timestamp()
+                comp_via = completed_via or "manual"
+                default_notes = {
+                    "completed": "Marked done manually",
+                    "dismissed": "Dismissed manually",
+                    "rerouted": "Re-routed to alternate email",
+                }
+                final_note = note.strip() or default_notes[action_state]
+            else:
+                comp_at = ""
+                comp_mid = ""
+                comp_ts = 0.0
+                comp_via = ""
+                final_note = note.strip()
+            conn.execute(
+                """
+                UPDATE outreach_emails
+                SET action_state = ?, action_completed_at = ?, action_completed_msg_id = ?,
+                    action_completed_ts = ?, action_completed_via = ?, action_note = ?, updated_at = ?
+                WHERE outreach_id = ?
+                """,
+                (action_state, comp_at, comp_mid, comp_ts, comp_via, final_note, now, outreach_id),
+            )
+            row = conn.execute("SELECT * FROM outreach_emails WHERE outreach_id = ?", (outreach_id,)).fetchone()
+        return dict(row) if row else None
+
+    def reroute_outreach_email(
+        self,
+        outreach_id: str,
+        *,
+        new_email: str,
+        draft_subject: str,
+        draft_body: str,
+        note: str = "",
+    ) -> tuple[dict[str, Any], dict[str, Any], bool]:
+        """Mark a wrong-contact outreach row rerouted and queue a replacement lead to new_email."""
+        addr = (new_email or "").strip().lower()
+        if "@" not in addr or "." not in addr.split("@", 1)[1]:
+            raise ValueError(f"Invalid email address: {new_email}")
+        old = self.get_outreach_email(outreach_id)
+        if not old:
+            raise KeyError(f"Outreach lead not found: {outreach_id}")
+        if addr == (old.get("recipient_email") or "").strip().lower():
+            raise ValueError("New email must differ from the previous recipient email.")
+        lead = {
+            "source_platform": old.get("source_platform") or "reroute",
+            "post_url": old.get("post_url") or "",
+            "post_author": old.get("post_author") or "",
+            "post_date": old.get("post_date") or "",
+            "post_text": old.get("post_text") or "",
+            "recipient_email": addr,
+            "recipient_name": "",
+            "company": old.get("company") or "Unknown",
+            "role_title": old.get("role_title") or "Software Engineer",
+            "compatibility_score": float(old.get("compatibility_score") or 0.0),
+            "recommended_role_profile": old.get("recommended_role_profile") or "",
+            "draft_subject": draft_subject,
+            "draft_body": draft_body,
+            "resume_filename": old.get("resume_filename") or "",
+            "status": "queued",
+        }
+        new_rec, created = self.upsert_outreach_email(lead)
+        if created:
+            self.update_outreach_reply(
+                new_rec["outreach_id"],
+                reply_stage="awaiting_reply",
+                action_note=f"Re-routed from {old.get('recipient_email', '')}",
+            )
+            new_rec = self.get_outreach_email(new_rec["outreach_id"]) or new_rec
+        old_updated = self.set_outreach_action_state(
+            outreach_id,
+            action_state="rerouted",
+            note=note.strip() or f"Re-routed to {addr}",
+            completed_via="manual",
+        ) or old
+        return old_updated, new_rec, created
 
     def touch_outreach_reply_checked(self, outreach_ids: list[str]) -> int:
         clean = [str(oid).strip() for oid in outreach_ids if str(oid or "").strip()]
@@ -1067,6 +1318,186 @@ class ApplicationDB:
                 [(d, status, now) for d in clean],
             )
         return len(clean)
+
+    def pooled_overview_stats(
+        self,
+        *,
+        actionable_stages: frozenset[str] = frozenset({"offer", "interview_invite", "action_required", "email_found_review"}),
+        days: int = 14,
+    ) -> dict[str, Any]:
+        """Pool portal applications and direct email outreach into one unified funnel & daily velocity view."""
+        now_dt = datetime.now(timezone.utc)
+        cutoff_24h = now_dt - timedelta(hours=24)
+        cutoff_7d = now_dt - timedelta(days=7)
+        date_keys = [(now_dt - timedelta(days=offset)).date().isoformat() for offset in range(days - 1, -1, -1)]
+        daily_map: dict[str, dict[str, Any]] = {
+            dk: {
+                "date": dk,
+                "label": datetime.fromisoformat(dk).strftime("%b %d"),
+                "portal": 0,
+                "outreach": 0,
+                "total": 0,
+            }
+            for dk in date_keys
+        }
+
+        def _parse_ts(val: str | None) -> datetime | None:
+            if not val:
+                return None
+            try:
+                dt = datetime.fromisoformat(str(val).replace("Z", "+00:00"))
+                return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+            except Exception:
+                return None
+
+        with self._connect() as conn:
+            portal_rows = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM application_records WHERE submission_status = 'submitted'"
+                ).fetchall()
+            ]
+            outreach_all = [dict(r) for r in conn.execute("SELECT * FROM outreach_emails").fetchall()]
+
+        outreach_sent = [r for r in outreach_all if r.get("status") == "sent"]
+        outreach_queued = sum(1 for r in outreach_all if r.get("status") in ("queued", "sending"))
+        outreach_failed = sum(1 for r in outreach_all if r.get("status") in ("failed", "skipped"))
+        outreach_bounced = sum(1 for r in outreach_sent if (r.get("reply_stage") or "") == "bounced")
+        outreach_delayed = sum(1 for r in outreach_sent if (r.get("reply_stage") or "") == "delivery_delayed")
+
+        portal_total = len(portal_rows)
+        email_total = len(outreach_sent)
+        total_sent = portal_total + email_total
+        delivered = portal_total + max(0, email_total - outreach_bounced)
+
+        portal_acked = sum(1 for r in portal_rows if bool(r.get("email_ack_received")) or (r.get("email_stage") or "") != "awaiting_ack")
+        portal_rejected = sum(1 for r in portal_rows if (r.get("email_stage") or "") == "rejected")
+        portal_interviews = sum(1 for r in portal_rows if (r.get("email_stage") or "") in ("interview_invite", "offer"))
+        portal_action_done = sum(1 for r in portal_rows if (r.get("action_state") or "none") == "completed")
+        portal_needs_action = sum(
+            1
+            for r in portal_rows
+            if (r.get("email_stage") or "") in actionable_stages
+            and (r.get("action_state") or "none") not in ("completed", "dismissed", "rerouted")
+        )
+
+        outreach_rejected = sum(1 for r in outreach_sent if (r.get("reply_stage") or "") == "rejected")
+        outreach_interviews = sum(1 for r in outreach_sent if (r.get("reply_stage") or "") in ("interview_invite", "offer"))
+        outreach_auto = sum(1 for r in outreach_sent if (r.get("reply_stage") or "") == "auto_reply")
+        outreach_wrong_total = sum(1 for r in outreach_sent if (r.get("reply_stage") or "") == "wrong_contact")
+        outreach_wrong_open = sum(
+            1
+            for r in outreach_sent
+            if (r.get("reply_stage") or "") == "wrong_contact"
+            and (r.get("action_state") or "none") not in ("completed", "dismissed", "rerouted")
+        )
+        outreach_human_replies = sum(
+            1
+            for r in outreach_sent
+            if (r.get("reply_stage") or "") in ("replied", "action_required", "interview_invite", "offer")
+        )
+        outreach_human_needs_action = sum(
+            1
+            for r in outreach_sent
+            if (r.get("reply_stage") or "") in ("replied", "action_required", "interview_invite", "offer")
+            and (r.get("action_state") or "none") not in ("completed", "dismissed", "rerouted")
+        )
+        outreach_action_done = sum(
+            1 for r in outreach_sent if (r.get("action_state") or "none") in ("completed", "rerouted")
+        )
+
+        total_rejected = portal_rejected + outreach_rejected
+        total_interviews = portal_interviews + outreach_interviews
+        total_human_replies = (
+            sum(1 for r in portal_rows if (r.get("email_stage") or "") in actionable_stages)
+            + outreach_human_replies
+        )
+        total_needs_action = portal_needs_action + outreach_human_needs_action + outreach_wrong_open
+        total_action_completed = portal_action_done + outreach_action_done
+        total_responded = portal_acked + outreach_human_replies + outreach_rejected + outreach_auto + outreach_wrong_total
+        awaiting_response = max(0, delivered - total_responded)
+
+        sent_24h = 0
+        sent_7d = 0
+        portal_24h = 0
+        outreach_24h = 0
+        for r in portal_rows:
+            dt = _parse_ts(r.get("submitted_at") or r.get("updated_at"))
+            if not dt:
+                continue
+            if dt >= cutoff_24h:
+                sent_24h += 1
+                portal_24h += 1
+            if dt >= cutoff_7d:
+                sent_7d += 1
+            dk = dt.date().isoformat()
+            if dk in daily_map:
+                daily_map[dk]["portal"] += 1
+                daily_map[dk]["total"] += 1
+
+        for r in outreach_sent:
+            dt = _parse_ts(r.get("sent_at") or r.get("updated_at"))
+            if not dt:
+                continue
+            if dt >= cutoff_24h:
+                sent_24h += 1
+                outreach_24h += 1
+            if dt >= cutoff_7d:
+                sent_7d += 1
+            dk = dt.date().isoformat()
+            if dk in daily_map:
+                daily_map[dk]["outreach"] += 1
+                daily_map[dk]["total"] += 1
+
+        def _pct(num: int, den: int) -> float:
+            return round((num / den) * 100.0, 1) if den > 0 else 0.0
+
+        return {
+            "totals": {
+                "sent": total_sent,
+                "portal_sent": portal_total,
+                "outreach_sent": email_total,
+                "delivered": delivered,
+                "bounced": outreach_bounced,
+                "delivery_delayed": outreach_delayed,
+                "queued_outreach": outreach_queued,
+                "failed_or_skipped_outreach": outreach_failed,
+            },
+            "funnel": {
+                "responded": total_responded,
+                "portal_acked": portal_acked,
+                "human_replies": total_human_replies,
+                "outreach_human_replies": outreach_human_replies,
+                "auto_replies": outreach_auto,
+                "wrong_contact_open": outreach_wrong_open,
+                "wrong_contact_total": outreach_wrong_total,
+                "needs_action": total_needs_action,
+                "portal_needs_action": portal_needs_action,
+                "outreach_needs_action": outreach_human_needs_action + outreach_wrong_open,
+                "action_completed": total_action_completed,
+                "portal_action_done": portal_action_done,
+                "outreach_action_done": outreach_action_done,
+                "interviews": total_interviews,
+                "rejected": total_rejected,
+                "portal_rejected": portal_rejected,
+                "outreach_rejected": outreach_rejected,
+                "awaiting_response": awaiting_response,
+            },
+            "rates": {
+                "overall_response_rate": _pct(total_responded, delivered),
+                "portal_ack_rate": _pct(portal_acked, portal_total),
+                "outreach_delivery_rate": _pct(max(0, email_total - outreach_bounced), email_total),
+                "outreach_reply_rate": _pct(outreach_human_replies + outreach_rejected, max(0, email_total - outreach_bounced)),
+                "rejection_rate": _pct(total_rejected, delivered),
+            },
+            "velocity": {
+                "sent_24h": sent_24h,
+                "portal_24h": portal_24h,
+                "outreach_24h": outreach_24h,
+                "sent_7d": sent_7d,
+                "daily_series": [daily_map[dk] for dk in date_keys],
+            },
+        }
 
     def dashboard_stats(self) -> dict[str, Any]:
         with self._connect() as conn:

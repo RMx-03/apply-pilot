@@ -1242,20 +1242,22 @@ def test_outreach_bounce_tracking_support_survey_filter_and_checked_timestamps(t
     res = check_outreach_replies(db, "gmail.cmd")
     assert res["checked"] == 6
     assert res["bounces_found"] == 3
-    assert res["replies_found"] == 1
+    assert res["replies_found"] == 0
+    assert res["wrong_contact_found"] == 1
 
     assert db.get_outreach_email(oid_velt)["reply_stage"] == "bounced"
     assert db.get_outreach_email(oid_stradem)["reply_stage"] == "bounced"
     assert db.get_outreach_email(oid_hatagi)["reply_stage"] == "delivery_delayed"
-    assert db.get_outreach_email(oid_tempo)["reply_stage"] == "awaiting_reply"
+    assert db.get_outreach_email(oid_tempo)["reply_stage"] == "wrong_contact"
     assert db.get_outreach_email(oid_hyper)["reply_stage"] == "rejected"
     assert db.get_outreach_email(oid_quiet)["reply_stage"] == "awaiting_reply"
     assert db.get_outreach_email(oid_quiet)["last_reply_checked_at"] != ""
 
-    # Verify API counts separate bounces and rejections from real replies
+    # Verify API counts separate bounces, rejections, and wrong_contact from real replies
     app = create_app(db_path=tmp_path / "bounces.db", packets_root=tmp_path / "pkts", enable_auto_email_sync=False)
     counts = TestClient(app).get("/api/outreach").json()["counts"]
     assert counts["replies"] == 0
+    assert counts["wrong_contact"] == 1
     assert counts["rejected"] == 1
     assert counts["bounced"] == 3
     assert counts["failed"] == 2  # 2 hard bounces appear in failed count
