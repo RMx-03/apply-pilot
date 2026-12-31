@@ -10,8 +10,8 @@ Local-first AI job application automation powered by an evidence-backed candidat
 - **Policy Gates & Résumé-Fit Scoring**: Hard filters for remote-only / location eligibility, YoE bounds, preferred role families, 1-role-per-organization deduplication, dynamic compensation calibration, and exact skill-match scoring against your untouched PDF résumé.
 - **Anti-AI-Slop Writing Engine (`human_writer.py`, `outreach_writer.py`, `packets.py`)**: Synthesizes concise, direct engineering cover letters, outreach emails, and screening answers pulled dynamically from your `drafting_highlights` in `personal-details.yaml`, audited for AI clichés and confidential leaks.
 - **Playwright ATS Pre-Filler & Auto-Submitter (`ats_filler.py`)**: Supports Manatal, Teamtailor, Breezy HR, Recruitee, Lever, PyjamaHR, and generic forms, with CAPTCHA/email-code skip guards, multilingual field mappings, and mandatory-only education disclosure.
-- **Direct Email Outreach & Reply Tracking**: Discovers hiring posts from remote/community sources, drafts varied plain-text emails with your résumé attached, retries transient Gmail per-minute quota bursts, and tracks replies/bounces/rejections via Gmail.
-- **FastAPI Dashboard (`web.py`)**: Clean local web UI to inspect discovered opportunities, application records, email acknowledgments, outreach queues, and pending clarification questions.
+- **Direct Email Outreach & Reply Tracking**: Discovers hiring posts from remote/community sources, drafts varied plain-text emails with your résumé attached, retries transient Gmail per-minute quota bursts, separates rejections/auto-replies/wrong-contact redirects from human replies, and supports one-click rerouting to alternate hiring emails.
+- **FastAPI Dashboard (`web.py`)**: Clean local web UI with pooled portal + outreach funnel statistics (`GET /api/overview`), daily flow charts, follow-up action completion tracking (auto-detected from Sent replies and assessment vendor confirmations, plus manual Mark Done/Undo), outreach queues, and pending clarification questions.
 
 ## Quickstart
 

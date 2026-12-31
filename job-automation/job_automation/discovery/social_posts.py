@@ -138,6 +138,20 @@ BLOCKED_EMAIL_LOCALS = frozenset(
         "goose",
         "easy",
         "amaze",
+        "members",
+        "member",
+        "hola",
+        "soporte",
+        "care",
+        "service",
+        "clientservice",
+        "cx",
+        "cs",
+        "helpcenter",
+        "ticket",
+        "tickets",
+        "support-team",
+        "supportteam",
     }
 )
 
@@ -263,17 +277,12 @@ PREFERRED_HIRING_LOCALS = frozenset(
         "engineering",
         "eng",
         "tech",
-        "team",
         "join",
         "apply",
         "hr",
         "people",
         "cto",
         "ceo",
-        "hello",
-        "hi",
-        "contact",
-        "work",
     }
 )
 

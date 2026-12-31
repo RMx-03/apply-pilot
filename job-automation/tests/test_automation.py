@@ -1294,6 +1294,269 @@ def test_email_tracker_strips_quoted_reply_and_classifies_polite_declines_and_su
     assert classify_application_email("Application update", "This role is not available.")["stage"] == "rejected"
 
 
+def test_wrong_contact_auto_reply_and_redirect_extraction(monkeypatch) -> None:
+    from job_automation.email_tracker import (
+        classify_application_email,
+        extract_redirect_target,
+        is_auto_reply_email,
+        is_wrong_contact_email,
+    )
+
+    monkeypatch.setenv("APPLY_PILOT_EMAIL", "alex.rivera@example.com")
+
+    support_survey = {
+        "from": "Acme Support <hello@acme-fit.example>",
+        "subject": "Feedback on your recent interaction with us",
+        "body": "How would you rate your overall satisfaction with the assistance provided by the Acme support agent today?",
+    }
+    assert is_wrong_contact_email(support_survey) is True
+
+    wrong_channel = {
+        "from": "Globex <soporte@globex.example>",
+        "subject": "Re: Application for Full Stack Software Engineer",
+        "body": (
+            "This channel is only for support to Globex app users. For job openings, please use Globex's "
+            "official channels at https://careers.globex.example/jobs or write to talent@globex.example. "
+            "cc: alex.rivera@example.com"
+        ),
+    }
+    assert is_wrong_contact_email(wrong_channel) is True
+    redir = extract_redirect_target(wrong_channel["body"], original_email="soporte@globex.example")
+    assert redir["redirect_email"] == "talent@globex.example"
+    assert redir["redirect_url"] == "https://careers.globex.example/jobs"
+
+    auto_ta = {
+        "from": "CloudBox Talent Acquisition <talent@cloudbox.example>",
+        "subject": "Automatic reply: Alex Rivera - Full Stack Software Engineer",
+        "body": "Hi there, Thanks for getting in touch with the Talent Acquisition team at CloudBox! Feel free to visit our Careers page.",
+        "auto_submitted": "",
+    }
+    assert is_wrong_contact_email(auto_ta) is False
+    assert is_auto_reply_email(auto_ta) is True
+
+    noreply_ack = {
+        "from": "Hiring <hiring+noreply@northwind.example>",
+        "subject": "Re: Alex Rivera - Engineering, Product and Data",
+        "body": "Thank you for reaching out to us. We value your message and appreciate your interest in Northwind.",
+        "auto_submitted": "",
+    }
+    assert is_auto_reply_email(noreply_ack) is True
+
+    ooo_msg = {
+        "from": "Recruiting <recruiting@betahealth.example>",
+        "subject": "OOO - Through Jan 11 Re: Backend Software Engineer interest",
+        "body": "I will be traveling internationally from December 28 through January 11, with no access to email.",
+        "auto_submitted": "auto-replied",
+    }
+    assert is_auto_reply_email(ooo_msg) is True
+
+    closed_auto = (
+        "Hi Alex, Thank you for your interest in the Product Engineer role. "
+        "We've closed the position and are no longer taking applications for it.\n"
+        "(This message was automatically generated.)"
+    )
+    assert classify_application_email("Re: Application for AI Engineer (Alex Rivera)", closed_auto)["stage"] == "rejected"
+
+
+def test_action_completion_and_smart_retrigger() -> None:
+    from job_automation.email_tracker import ACTIONABLE_STAGES, _resolve_action_state
+
+    res = _resolve_action_state(
+        stage="action_required",
+        actionable_stages=ACTIONABLE_STAGES,
+        msg_id="in-1",
+        msg_ts=1000.0,
+        thread_id="thr-hs",
+        subject="High Scale: Software Engineer Application - Initial Screening Questions",
+        company="High Scale",
+        prev_action_state="pending",
+        prev_completed_msg_id="",
+        prev_completed_ts=0.0,
+        prev_completed_via="",
+        prev_note="",
+        sent_msgs=[{"id": "s-1", "thread_id": "thr-hs", "subject": "Re: High Scale", "subject_norm": "high scale", "timestamp": 2000.0}],
+        assessment_msgs=[],
+    )
+    assert res["action_state"] == "completed"
+    assert res["action_completed_via"] == "auto_gmail_reply"
+
+    res_split = _resolve_action_state(
+        stage="action_required",
+        actionable_stages=ACTIONABLE_STAGES,
+        msg_id="in-ac",
+        msg_ts=1000.0,
+        thread_id="thr-ac-in",
+        subject="Alex | Application Update - Agentic AI Engineer | Acme Digital",
+        company="Acme Digital",
+        prev_action_state="pending",
+        prev_completed_msg_id="",
+        prev_completed_ts=0.0,
+        prev_completed_via="",
+        prev_note="",
+        sent_msgs=[{"id": "s-ac", "thread_id": "thr-ac-sent", "subject": "Re: Alex | Application Update - Agentic AI Engineer | Acme Digital", "subject_norm": "alex application update agentic ai engineer acme digital", "timestamp": 1800.0}],
+        assessment_msgs=[],
+    )
+    assert res_split["action_state"] == "completed"
+
+    res_assess = _resolve_action_state(
+        stage="action_required",
+        actionable_stages=ACTIONABLE_STAGES,
+        msg_id="in-2",
+        msg_ts=1000.0,
+        thread_id="thr-2",
+        subject="High Scale Screening",
+        company="High Scale",
+        prev_action_state="pending",
+        prev_completed_msg_id="",
+        prev_completed_ts=0.0,
+        prev_completed_via="",
+        prev_note="",
+        sent_msgs=[],
+        assessment_msgs=[{"subject": "Your Workplace Insights from HighScale", "body": "Thank you for completing the assessments.", "timestamp": 1500.0}],
+    )
+    assert res_assess["action_state"] == "completed"
+    assert res_assess["action_completed_via"] == "auto_assessment_confirm"
+
+    kept = _resolve_action_state(
+        stage="action_required",
+        actionable_stages=ACTIONABLE_STAGES,
+        msg_id="in-1",
+        msg_ts=1000.0,
+        thread_id="thr-hs",
+        subject="High Scale Screening",
+        company="High Scale",
+        prev_action_state="completed",
+        prev_completed_msg_id="in-1",
+        prev_completed_ts=1000.0,
+        prev_completed_via="manual",
+        prev_note="Done manually",
+        sent_msgs=[],
+        assessment_msgs=[],
+    )
+    assert kept["action_state"] == "completed"
+    assert kept["action_note"] == "Done manually"
+
+    reopened = _resolve_action_state(
+        stage="interview_invite",
+        actionable_stages=ACTIONABLE_STAGES,
+        msg_id="in-new-round",
+        msg_ts=5000.0,
+        thread_id="thr-hs",
+        subject="Round 2 Technical Interview",
+        company="High Scale",
+        prev_action_state="completed",
+        prev_completed_msg_id="in-1",
+        prev_completed_ts=1000.0,
+        prev_completed_via="manual",
+        prev_note="Done manually",
+        sent_msgs=[],
+        assessment_msgs=[],
+    )
+    assert reopened["action_state"] == "pending"
+
+    no_false_complete = _resolve_action_state(
+        stage="replied",
+        actionable_stages=ACTIONABLE_STAGES | {"replied"},
+        msg_id="in-reply",
+        msg_ts=2000.0,
+        thread_id="thr-orb",
+        subject="Re: Application for Full Stack Software Engineer (Alex Rivera)",
+        company="OrbitLabs",
+        prev_action_state="none",
+        prev_completed_msg_id="",
+        prev_completed_ts=0.0,
+        prev_completed_via="",
+        prev_note="",
+        sent_msgs=[{"id": "s-orig", "thread_id": "thr-orb", "subject": "Application for Full Stack Software Engineer (Alex Rivera)", "subject_norm": "application for full stack software engineer alex rivera", "timestamp": 1900.0}],
+        assessment_msgs=[],
+    )
+    assert no_false_complete["action_state"] == "pending"
+
+
+def test_pooled_overview_action_and_reroute_endpoints(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+    from job_automation.db import ApplicationDB
+    from job_automation.web import create_app
+
+    db_path = tmp_path / "overview.db"
+    db = ApplicationDB(db_path=db_path)
+
+    db.upsert_application_record(
+        job_id="j1",
+        company="Acme AI",
+        title="AI Systems Engineer",
+        apply_url="https://acme.ai/jobs/1",
+        jd_snapshot="Python FastAPI",
+        filled_details={},
+        submission_status="submitted",
+    )
+    db.update_application_email_status(
+        "j1",
+        email_ack_received=True,
+        email_stage="action_required",
+        email_ack_subject="Screening questions",
+        latest_email_msg_id="m1",
+        latest_email_ts=100.0,
+        action_state="pending",
+    )
+    db.upsert_application_record(
+        job_id="j2",
+        company="Beta Corp",
+        title="Backend Engineer",
+        apply_url="https://beta.io/jobs/2",
+        jd_snapshot="Python",
+        filled_details={},
+        submission_status="submitted",
+    )
+    db.update_application_email_status(
+        "j2",
+        email_ack_received=True,
+        email_stage="rejected",
+        email_ack_subject="Update",
+    )
+
+    o1, _ = db.upsert_outreach_email({"recipient_email": "bad@x.io", "company": "X Corp", "role_title": "Engineer", "status": "sent"})
+    db.update_outreach_reply(o1["outreach_id"], reply_stage="bounced", reply_subject="Undeliverable")
+
+    o2, _ = db.upsert_outreach_email({"recipient_email": "support@y.io", "company": "Y Corp", "role_title": "AI Engineer", "status": "sent", "draft_subject": "AI Engineer", "draft_body": "Hi", "post_text": "Python FastAPI remote"})
+    db.update_outreach_reply(o2["outreach_id"], reply_stage="wrong_contact", reply_subject="Wrong inbox", redirect_email="careers@y.io", action_state="pending")
+
+    o3, _ = db.upsert_outreach_email({"recipient_email": "founder@z.io", "company": "Z Corp", "role_title": "Backend Engineer", "status": "sent"})
+    db.update_outreach_reply(o3["outreach_id"], reply_stage="replied", reply_subject="Let's chat", action_state="pending")
+
+    app = create_app(db_path=db_path, enable_auto_email_sync=False)
+    client = TestClient(app)
+
+    ov = client.get("/api/overview").json()
+    assert ov["totals"]["sent"] == 5
+    assert ov["totals"]["portal_sent"] == 2
+    assert ov["totals"]["outreach_sent"] == 3
+    assert ov["totals"]["delivered"] == 4
+    assert ov["totals"]["bounced"] == 1
+    assert ov["funnel"]["needs_action"] == 3
+    assert ov["funnel"]["wrong_contact_open"] == 1
+    assert ov["funnel"]["rejected"] == 1
+
+    r_done = client.post("/api/applications/j1/action", json={"action_state": "completed", "note": "Replied on Gmail"})
+    assert r_done.status_code == 200
+    assert r_done.json()["application"]["action_state"] == "completed"
+    ov2 = client.get("/api/overview").json()
+    assert ov2["funnel"]["needs_action"] == 2
+    assert ov2["funnel"]["action_completed"] == 1
+
+    r_rr = client.post(f"/api/outreach/{o2['outreach_id']}/reroute", json={"new_email": "careers@y.io"})
+    assert r_rr.status_code == 200
+    rr_body = r_rr.json()
+    assert rr_body["created"] is True
+    assert rr_body["old_item"]["action_state"] == "rerouted"
+    assert rr_body["new_item"]["recipient_email"] == "careers@y.io"
+    assert rr_body["new_item"]["status"] == "queued"
+
+    ov3 = client.get("/api/overview").json()
+    assert ov3["funnel"]["wrong_contact_open"] == 0
+    assert ov3["totals"]["queued_outreach"] == 1
+
+
 
 
 

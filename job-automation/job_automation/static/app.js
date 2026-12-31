@@ -16,10 +16,12 @@ const VIEW_TITLES = {
 const state = {
   view: 'dashboard',
   pmTab: 'status',
+  chartMode: 'flow',
   activeChartIdx: 0,
+  overview: null,
   apps: [],
   outreach: [],
-  outreachMeta: { counts: {}, daily_sent_24h: 0, daily_cap: 20, batch_state: { running: false }, recent_runs: [] },
+  outreachMeta: { counts: {}, daily_sent_24h: 0, daily_cap: null, batch_state: { running: false }, recent_runs: [] },
   outreachFilter: 'all',
   outreachSearch: '',
   jobs: [],
@@ -175,8 +177,17 @@ function statusPill(status) {
 
 const ACTIONABLE_EMAIL_STAGES = new Set(['offer', 'interview_invite', 'action_required', 'email_found_review']);
 
+function isActionDone(app) {
+  return (app.action_state || 'none') === 'completed';
+}
+
 function isActionableReply(app) {
   return ACTIONABLE_EMAIL_STAGES.has(app.email_stage || '');
+}
+
+function isPendingAction(app) {
+  const st = app.action_state || 'none';
+  return isActionableReply(app) && st !== 'completed' && st !== 'dismissed' && st !== 'rerouted';
 }
 
 function isRejected(app) {
@@ -184,11 +195,13 @@ function isRejected(app) {
 }
 
 function emailStageOrder(app) {
+  if (isPendingAction(app)) return 0;
+  if (isActionDone(app)) return 2;
   const rank = {
     offer: 0,
     interview_invite: 1,
-    action_required: 2,
-    email_found_review: 3,
+    action_required: 1,
+    email_found_review: 1,
     acknowledged: 4,
     awaiting_ack: 5,
     rejected: 6,
@@ -198,6 +211,8 @@ function emailStageOrder(app) {
 
 function emailPill(app) {
   const st = app.email_stage || '';
+  if (isActionDone(app)) return `<span class="pill ok">✓ Action Done</span>`;
+  if ((app.action_state || '') === 'dismissed') return `<span class="pill">— Dismissed</span>`;
   if (st === 'offer') return `<span class="pill ok">★ Offer</span>`;
   if (st === 'interview_invite') return `<span class="pill bright">◆ Interview Invite</span>`;
   if (st === 'action_required') return `<span class="pill warn">▲ Action Needed</span>`;
@@ -224,17 +239,19 @@ async function loadAll() {
   if (eligibleOnly) qs.set('eligible_only', 'true');
   if (status) qs.set('status', status);
 
-  const [health, jobsData, clarData, boardsData, appsData] = await Promise.all([
+  const [health, jobsData, clarData, boardsData, appsData, overviewData] = await Promise.all([
     api('/api/health'),
     api(`/api/jobs?${qs.toString()}`),
     api('/api/clarifications?status=pending'),
     api('/api/boards'),
     api('/api/applications'),
+    api('/api/overview').catch(() => null),
   ]);
 
   const gateOk = health.qualification_gate?.live_submission_allowed;
   $('#stat-gate').textContent = gateOk ? 'Gate Approved' : 'Gate Locked';
   $('#gate-dot').className = `dot-inline ${gateOk ? 'ok' : 'bad'}`;
+  state.overview = overviewData || health.overview || null;
   if (health.candidate) {
     const pName = $('#profile-name');
     const pAvatar = $('#profile-avatar');
@@ -258,13 +275,13 @@ async function loadAll() {
   const syncPill = $('#auto-sync-pill');
   if (syncPill && state.emailAutoSync) {
     const mins = state.emailAutoSync.interval_minutes || 30;
-    const repliesCnt = state.apps.filter(isActionableReply).length;
+    const pendingCnt = state.apps.filter(isPendingAction).length;
     if (state.emailAutoSync.running) {
       syncPill.className = 'pill bright';
       syncPill.textContent = '↻ Syncing Gmail…';
-    } else if (repliesCnt > 0) {
+    } else if (pendingCnt > 0) {
       syncPill.className = 'pill warn';
-      syncPill.textContent = `▲ ${repliesCnt} ${repliesCnt === 1 ? 'Reply' : 'Replies'} · ${mins}m sync`;
+      syncPill.textContent = `▲ ${pendingCnt} Action ${pendingCnt === 1 ? 'Item' : 'Items'} · ${mins}m sync`;
     } else if (state.emailAutoSync.enabled) {
       syncPill.className = 'pill ok';
       const lastTxt = state.emailAutoSync.last_sync_at ? ` · ${fmtTime(state.emailAutoSync.last_sync_at)}` : '';
@@ -275,15 +292,17 @@ async function loadAll() {
     }
   }
 
-  // Application filter tab counts (every tab shows its live count)
+  // Application filter tab counts
   const setTxt = (sel, val) => { const el = $(sel); if (el) el.textContent = String(val); };
   const allCnt = state.apps.length;
-  const repliesCnt = state.apps.filter(isActionableReply).length;
+  const pendingCnt = state.apps.filter(isPendingAction).length;
+  const doneCnt = state.apps.filter(isActionDone).length;
   const rejectedCnt = state.apps.filter(isRejected).length;
   const ackedCnt = state.apps.filter((a) => a.email_ack_received && !isRejected(a)).length;
   const awaitingCnt = state.apps.filter((a) => !a.email_ack_received && !isRejected(a)).length;
   setTxt('#filter-count-all', allCnt);
-  setTxt('#filter-count-replies', repliesCnt);
+  setTxt('#filter-count-replies', pendingCnt);
+  setTxt('#filter-count-done', doneCnt);
   setTxt('#filter-count-acknowledged', ackedCnt);
   setTxt('#filter-count-rejected', rejectedCnt);
   setTxt('#filter-count-awaiting', awaitingCnt);
@@ -302,27 +321,147 @@ async function loadAll() {
   await loadOutreach();
 }
 
-// --- Render Bento Dashboard (Matches Reference Aesthetic) ---
+// --- Render Unified Pooled Dashboard (Portal + Direct Email Outreach) ---
 function renderDashboardOverview() {
-  const st = state.stats;
-  const bySt = st.by_status || {};
-  const submitted = state.apps.filter((a) => a.submission_status === 'submitted');
-  const acked = submitted.filter((a) => a.email_ack_received);
-  const blocked = state.apps.filter((a) => a.submission_status === 'blocked');
-  const prefilled = state.apps.filter((a) => a.submission_status === 'prefilled');
-  const ackRate = submitted.length ? Math.round((acked.length / submitted.length) * 100) : 0;
+  const ov = state.overview || {};
+  const totals = ov.totals || { sent: state.apps.length, portal_sent: state.apps.length, outreach_sent: 0, delivered: state.apps.length, bounced: 0, queued_outreach: 0 };
+  const funnel = ov.funnel || { responded: 0, portal_acked: 0, human_replies: 0, auto_replies: 0, wrong_contact_open: 0, wrong_contact_total: 0, needs_action: 0, action_completed: 0, interviews: 0, rejected: 0, awaiting_response: 0 };
+  const rates = ov.rates || { overall_response_rate: 0, portal_ack_rate: 0, outreach_delivery_rate: 0, outreach_reply_rate: 0, rejection_rate: 0 };
+  const vel = ov.velocity || { sent_24h: 0, sent_7d: 0, daily_series: [] };
 
-  $('#stat-eligible').textContent = String(st.eligible_jobs || 0);
-  const activeOrgCount = new Set(state.jobs.map((j) => (j.company || '').toLowerCase())).size;
-  $('#kpi-shortlisted-note').textContent = `${activeOrgCount} orgs`;
-  $('#stat-ack-rate').textContent = `${ackRate}%`;
-  $('#stat-submitted-inline').textContent = `${acked.length}/${submitted.length}`;
-  $('#stat-action').textContent = String(submitted.length);
-  $('#stat-prefilled-inline').textContent = String(acked.length);
+  const setTxt = (sel, val) => { const el = $(sel); if (el) el.textContent = String(val); };
+  setTxt('#stat-total-sent', totals.sent);
+  setTxt('#stat-total-split', `${totals.portal_sent} portal · ${totals.outreach_sent} email`);
+  setTxt('#kpi-24h-pill', `+${vel.sent_24h} last 24h`);
 
-  renderAreaChart();
+  setTxt('#stat-response-rate', `${rates.overall_response_rate}%`);
+  setTxt('#kpi-delivery-pill', `${rates.outreach_delivery_rate}% email deliv.`);
+  setTxt('#stat-delivered-inline', `${totals.delivered} delivered`);
+  setTxt('#stat-ack-rate-inline', `${rates.portal_ack_rate}%`);
+
+  setTxt('#stat-needs-action', funnel.needs_action);
+  setTxt('#stat-done-inline', `${funnel.action_completed} done`);
+  setTxt('#stat-wrong-inline', `${funnel.wrong_contact_open} wrong email`);
+  const actPill = $('#kpi-action-pill');
+  if (actPill) {
+    actPill.className = `trend-pill ${funnel.needs_action > 0 ? 'down' : 'up'}`;
+    actPill.textContent = funnel.needs_action > 0 ? `${funnel.needs_action} open` : 'All clear';
+  }
+
+  setTxt('#stat-interviews', funnel.interviews);
+  setTxt('#stat-rejected-inline', `${funnel.rejected} rejected`);
+  setTxt('#kpi-rej-pill', `${rates.rejection_rate}% rejected`);
+
+  renderHeroChart();
   renderPipelineManagement();
-  renderReadinessBars();
+  renderFollowupHealth();
+}
+
+function renderHeroChart() {
+  if (state.chartMode === 'fit') {
+    const k = $('#chart-kicker');
+    if (k) k.textContent = 'Top Organizations Match Curve';
+    renderAreaChart();
+    return;
+  }
+  const k = $('#chart-kicker');
+  if (k) k.textContent = 'Pooled Application Flow (Last 14 Days)';
+  renderPooledFlowChart();
+}
+
+function renderPooledFlowChart() {
+  const wrap = $('#area-chart-wrap');
+  const vel = state.overview?.velocity || {};
+  const series = vel.daily_series || [];
+  if (!series.length) {
+    wrap.innerHTML = '<p class="empty-state">No submission history yet.</p>';
+    return;
+  }
+  const total14 = series.reduce((acc, d) => acc + (d.total || 0), 0);
+  $('#chart-hero-val').textContent = `${total14} sent (14d)`;
+  $('#chart-trend-pill').textContent = `↑ ${vel.sent_7d || 0} last 7d`;
+
+  if (state.activeChartIdx >= series.length) state.activeChartIdx = series.length - 1;
+
+  const maxVal = Math.max(5, ...series.map((d) => d.total || 0));
+  const yTop = Math.ceil(maxVal / 5) * 5;
+  const W = 760;
+  const H = 195;
+  const padL = 34;
+  const padR = 14;
+  const padT = 18;
+  const padB = 18;
+  const innerW = W - padL - padR;
+  const innerH = H - padT - padB;
+
+  const mapPt = (val, i) => ({
+    x: padL + (series.length === 1 ? innerW / 2 : (i / (series.length - 1)) * innerW),
+    y: padT + innerH - (Math.max(0, val) / yTop) * innerH,
+  });
+
+  const totPts = series.map((d, i) => ({ ...d, ...mapPt(d.total || 0, i), i }));
+  const portPts = series.map((d, i) => mapPt(d.portal || 0, i));
+  const outPts = series.map((d, i) => mapPt(d.outreach || 0, i));
+
+  const toLine = (arr) => arr.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  const totLine = toLine(totPts);
+  const totArea = `${totLine} L ${totPts[totPts.length - 1].x.toFixed(1)} ${(padT + innerH).toFixed(1)} L ${totPts[0].x.toFixed(1)} ${(padT + innerH).toFixed(1)} Z`;
+
+  const gridVals = [yTop, Math.round(yTop * 0.66), Math.round(yTop * 0.33), 0];
+  const gridLines = gridVals.map((val) => {
+    const y = padT + innerH - (val / yTop) * innerH;
+    return `
+      <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#222228" stroke-dasharray="3 4" stroke-width="1" />
+      <text x="${padL - 8}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#63636e" font-size="10.5">${val}</text>
+    `;
+  }).join('');
+
+  const active = totPts[state.activeChartIdx];
+  const clampedLeft = Math.max(16, Math.min(84, (active.x / W) * 100));
+  const topPct = Math.max(24, (active.y / H) * 100);
+
+  wrap.innerHTML = `
+    <div class="flow-legend">
+      <span><i class="lg-dot white"></i>Total</span>
+      <span><i class="lg-dot" style="background:#34d399;"></i>Portal</span>
+      <span><i class="lg-dot" style="background:#a1a1aa;"></i>Direct Email</span>
+    </div>
+    <div class="chart-tooltip" style="left:${clampedLeft.toFixed(1)}%; top:${topPct.toFixed(1)}%;">
+      <div class="tt-sub">${esc(active.label)} (${esc(active.date)})</div>
+      <div class="tt-main"><span class="tt-dot"></span><span>${active.total} total · ${active.portal} portal · ${active.outreach} email</span></div>
+    </div>
+    <svg class="area-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Daily pooled application flow">
+      <defs>
+        <linearGradient id="monoFlowGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.2" />
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0" />
+        </linearGradient>
+      </defs>
+      ${gridLines}
+      <path d="${totArea}" fill="url(#monoFlowGrad)" />
+      <path d="${totLine}" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round" />
+      <path d="${toLine(portPts)}" fill="none" stroke="#34d399" stroke-width="1.4" stroke-dasharray="4 3" stroke-linejoin="round" />
+      <path d="${toLine(outPts)}" fill="none" stroke="#a1a1aa" stroke-width="1.4" stroke-linejoin="round" />
+      <line x1="${active.x.toFixed(1)}" y1="${padT}" x2="${active.x.toFixed(1)}" y2="${padT + innerH}" stroke="#71717a" stroke-width="1" />
+      <circle cx="${active.x.toFixed(1)}" cy="${active.y.toFixed(1)}" r="4" fill="#ffffff" stroke="#0e0e10" stroke-width="2" />
+      ${totPts.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="16" fill="transparent" data-idx="${p.i}" style="cursor:pointer;" />`).join('')}
+    </svg>
+    <div class="x-labels">
+      ${totPts.map((p) => `<button type="button" class="x-pill ${p.i === state.activeChartIdx ? 'active' : ''}" data-idx="${p.i}">${esc(p.label)}</button>`).join('')}
+    </div>
+  `;
+
+  wrap.querySelectorAll('[data-idx]').forEach((el) => {
+    const pick = () => {
+      const idx = Number(el.dataset.idx);
+      if (idx !== state.activeChartIdx) {
+        state.activeChartIdx = idx;
+        renderPooledFlowChart();
+      }
+    };
+    el.addEventListener('mouseenter', pick);
+    el.addEventListener('click', pick);
+  });
 }
 
 function getTopOrgSeries() {
@@ -480,32 +619,24 @@ function selectPmTab(mode) {
 }
 
 function renderPipelineManagement() {
-  const bySt = state.stats.by_status || {};
+  const ov = state.overview || {};
+  const totals = ov.totals || { portal_sent: state.apps.length, outreach_sent: 0, delivered: state.apps.length, bounced: 0 };
+  const funnel = ov.funnel || { responded: 0, action_completed: 0, rejected: 0, wrong_contact_total: 0, wrong_contact_open: 0, portal_acked: 0, outreach_human_replies: 0 };
   let buckets = [];
 
   if (state.pmTab === 'status') {
-    const subCnt = state.apps.filter((a) => a.submission_status === 'submitted').length;
-    const repCnt = state.apps.filter(isActionableReply).length;
-    const rejCnt = state.apps.filter(isRejected).length;
-    const shCnt = (bySt.shortlisted || 0) + (bySt.packet_ready || 0);
     buckets = [
-      { label: 'Submitted', val: subCnt, unit: 'sent', color: '#ffffff', jump: 'applications', filter: 'all' },
-      { label: 'Replies', val: repCnt, unit: 'action', color: '#a1a1aa', jump: 'applications', filter: 'replies' },
-      { label: 'Rejected', val: rejCnt, unit: 'closed', color: '#ef4444', jump: 'applications', filter: 'rejected' },
-      { label: 'Shortlisted', val: shCnt, unit: 'roles', color: '#3f3f46', jump: 'opportunities', filter: '' },
+      { label: 'Delivered', val: totals.delivered, unit: 'total', color: '#ffffff', jump: 'applications', appFilter: 'all', outFilter: '' },
+      { label: 'Responded', val: funnel.responded, unit: 'ack + replies', color: '#a1a1aa', jump: 'applications', appFilter: 'acknowledged', outFilter: '' },
+      { label: 'Action Done', val: funnel.action_completed, unit: 'handled', color: '#34d399', jump: 'applications', appFilter: 'done', outFilter: '' },
+      { label: 'Rejected', val: funnel.rejected, unit: 'closed', color: '#f87171', jump: 'applications', appFilter: 'rejected', outFilter: '' },
     ];
   } else if (state.pmTab === 'sources') {
-    const counts = { greenhouse: 0, ashby: 0, lever: 0, other: 0 };
-    for (const j of state.jobs) {
-      const a = (j.ats_type || '').toLowerCase();
-      if (a in counts) counts[a]++;
-      else counts.other++;
-    }
     buckets = [
-      { label: 'Greenhouse', val: counts.greenhouse, unit: 'roles', color: '#ffffff', jump: 'opportunities', filter: '' },
-      { label: 'Ashby', val: counts.ashby, unit: 'roles', color: '#a1a1aa', jump: 'opportunities', filter: '' },
-      { label: 'Lever', val: counts.lever, unit: 'roles', color: '#71717a', jump: 'opportunities', filter: '' },
-      { label: 'Remote APIs', val: counts.other, unit: 'roles', color: '#3f3f46', jump: 'opportunities', filter: '' },
+      { label: 'Portal Forms', val: totals.portal_sent, unit: 'submitted', color: '#ffffff', jump: 'applications', appFilter: 'all', outFilter: '' },
+      { label: 'Direct Email', val: totals.outreach_sent, unit: 'sent', color: '#a1a1aa', jump: 'outreach', appFilter: '', outFilter: 'sent' },
+      { label: 'Wrong Email', val: funnel.wrong_contact_total, unit: 'redirect', color: '#fbbf24', jump: 'outreach', appFilter: '', outFilter: 'wrong_contact' },
+      { label: 'Bounced', val: totals.bounced, unit: 'invalid', color: '#f87171', jump: 'outreach', appFilter: '', outFilter: 'failed' },
     ];
   } else {
     const trackCounts = {};
@@ -521,18 +652,19 @@ function renderPipelineManagement() {
       unit: 'roles',
       color: colors[idx],
       jump: 'opportunities',
-      filter: '',
+      appFilter: '',
+      outFilter: '',
     }));
   }
 
   const total = Math.max(1, buckets.reduce((a, b) => a + b.val, 0));
   $('#pm-progress').innerHTML = buckets.map((b) => {
-    const pct = Math.max(8, Math.round((b.val / total) * 100));
+    const pct = Math.max(b.val > 0 ? 8 : 0, Math.round((b.val / total) * 100));
     return `<span class="seg-bar" style="flex:${pct}; background:${b.color};"></span>`;
   }).join('');
 
   $('#pm-grid').innerHTML = buckets.map((b) => `
-    <button type="button" class="pm-subcard" data-jump="${b.jump}" data-app-filter="${b.filter}">
+    <button type="button" class="pm-subcard" data-jump="${b.jump}" data-app-filter="${b.appFilter}" data-out-filter="${b.outFilter}">
       <span class="pm-dash" style="background:${b.color};"></span>
       <span class="pm-label">${esc(b.label)}</span>
       <div class="pm-val-row">
@@ -545,31 +677,32 @@ function renderPipelineManagement() {
   wireJumps($('#pm-grid'));
 }
 
-function renderReadinessBars() {
-  const series = getTopOrgSeries().slice(0, 8);
-  const activeCount = state.apps.filter((a) => a.submission_status !== 'skipped').length;
-  $('#bar-hero-val').textContent = String(state.apps.length);
-  $('#bar-hero-sub').textContent = `${activeCount} active`;
+function renderFollowupHealth() {
+  const ov = state.overview || {};
+  const totals = ov.totals || { bounced: 0, queued_outreach: 0 };
+  const funnel = ov.funnel || { needs_action: 0, action_completed: 0, wrong_contact_open: 0, auto_replies: 0, awaiting_response: 0, outreach_human_replies: 0 };
+  const hero = $('#health-hero-val');
+  const sub = $('#health-hero-sub');
+  if (hero) hero.textContent = String(funnel.needs_action || 0);
+  if (sub) sub.textContent = `${funnel.awaiting_response || 0} awaiting response`;
 
-  const wrap = $('#bar-chart-wrap');
-  if (!series.length) {
-    wrap.innerHTML = '<p class="empty-state">No tracked orgs yet.</p>';
-    return;
-  }
-
-  wrap.innerHTML = series.map((item) => {
-    const h1 = Math.max(16, Math.round((item.score / 100) * 112));
-    const h2 = Math.max(14, Math.round(0.6 * 112));
-    return `
-      <div class="bar-col" title="${esc(item.company)}: Fit ${item.score.toFixed(0)}/100 (${esc(item.status)})">
-        <div class="bar-pair">
-          <span class="bar-stick primary" style="height:${h1}px;"></span>
-          <span class="bar-stick muted" style="height:${h2}px;"></span>
-        </div>
-        <span class="bar-lbl">${esc(item.company.split(' ')[0])}</span>
-      </div>
-    `;
-  }).join('');
+  const list = $('#followup-health-list');
+  if (!list) return;
+  const rows = [
+    { label: 'Needs Your Action (Open)', val: funnel.needs_action || 0, color: '#fbbf24', jump: 'applications', appFilter: 'replies', outFilter: '' },
+    { label: 'Action Done (Waiting on Them)', val: funnel.action_completed || 0, color: '#34d399', jump: 'applications', appFilter: 'done', outFilter: '' },
+    { label: 'Wrong Email / Support Inbox', val: funnel.wrong_contact_open || 0, color: '#fb923c', jump: 'outreach', appFilter: '', outFilter: 'wrong_contact' },
+    { label: 'Auto-Replies / OOO', val: funnel.auto_replies || 0, color: '#71717a', jump: 'outreach', appFilter: '', outFilter: 'auto_replies' },
+    { label: 'Hard Bounced Emails', val: totals.bounced || 0, color: '#f87171', jump: 'outreach', appFilter: '', outFilter: 'failed' },
+    { label: 'Outreach Queue Ready', val: totals.queued_outreach || 0, color: '#e4e4e7', jump: 'outreach', appFilter: '', outFilter: 'queued' },
+  ];
+  list.innerHTML = rows.map((r) => `
+    <button type="button" class="health-row" data-jump="${r.jump}" data-app-filter="${r.appFilter}" data-out-filter="${r.outFilter}">
+      <span class="health-row-left"><span class="health-dot" style="background:${r.color};"></span>${esc(r.label)}</span>
+      <span class="health-row-val">${r.val}</span>
+    </button>
+  `).join('');
+  wireJumps(list);
 }
 
 // --- Applications View ---
@@ -588,32 +721,36 @@ function renderTrackedApplications() {
   const q = state.appSearch.trim().toLowerCase();
 
   const filtered = state.apps.filter((a) => {
-    if (state.appFilter === 'replies' && !isActionableReply(a)) return false;
+    if (state.appFilter === 'replies' && !isPendingAction(a)) return false;
+    if (state.appFilter === 'done' && !isActionDone(a)) return false;
     if (state.appFilter === 'acknowledged' && (!a.email_ack_received || isRejected(a))) return false;
     if (state.appFilter === 'rejected' && !isRejected(a)) return false;
     if (state.appFilter === 'awaiting' && (a.email_ack_received || isRejected(a))) return false;
-    if (q && !`${a.company} ${a.title} ${a.email_ack_subject || ''} ${a.email_ack_snippet || ''} ${(a.follow_up_actions || []).join(' ')}`.toLowerCase().includes(q)) return false;
+    if (q && !`${a.company} ${a.title} ${a.email_ack_subject || ''} ${a.email_ack_snippet || ''} ${a.action_note || ''} ${(a.follow_up_actions || []).join(' ')}`.toLowerCase().includes(q)) return false;
     return true;
   });
 
   if (!filtered.length) {
     box.innerHTML = state.appFilter === 'replies'
-      ? '<p class="empty-state">No recruiter replies or action items yet. Gmail auto-syncs every 30 minutes.</p>'
-      : state.appFilter === 'rejected'
-        ? '<p class="empty-state">No rejections recorded.</p>'
-        : '<p class="empty-state">No applications match this filter.</p>';
+      ? '<p class="empty-state">All follow-up actions are clear. Gmail auto-syncs every 30 minutes.</p>'
+      : state.appFilter === 'done'
+        ? '<p class="empty-state">No completed follow-ups yet.</p>'
+        : state.appFilter === 'rejected'
+          ? '<p class="empty-state">No rejections recorded.</p>'
+          : '<p class="empty-state">No applications match this filter.</p>';
     return;
   }
 
   box.innerHTML = filtered.map((a) => {
-    const actionable = isActionableReply(a);
+    const pendingAct = isPendingAction(a);
+    const doneAct = isActionDone(a);
     const rejected = isRejected(a);
     const primaryAction = (a.follow_up_actions || [])[0] || '';
-    const snippet = (actionable || rejected) && a.email_ack_snippet ? a.email_ack_snippet : '';
+    const snippet = (pendingAct || doneAct || rejected) && a.email_ack_snippet ? a.email_ack_snippet : '';
     const emailUrl = a.email_thread_url || '';
     const filledJson = JSON.stringify(a.filled_details || {}, null, 2);
     return `
-      <article class="app-card ${actionable ? 'needs-action' : ''} ${rejected ? 'rejected-card' : ''}">
+      <article class="app-card ${pendingAct ? 'needs-action' : ''} ${doneAct ? 'action-done-card' : ''} ${rejected ? 'rejected-card' : ''}">
         <div class="app-head">
           <div class="app-title-group">
             <span class="app-company">${esc(a.company)}</span>
@@ -622,9 +759,11 @@ function renderTrackedApplications() {
             ${emailPill(a)}
           </div>
           <div class="row-actions">
-            ${emailUrl ? `<a class="${actionable ? 'btn-white' : 'btn-subtle'} btn-sm" href="${esc(emailUrl)}" target="_blank" rel="noopener noreferrer">Open Email ↗</a>` : ''}
+            ${pendingAct ? `<button type="button" class="btn-white btn-sm" data-app-done="${esc(a.job_id)}">✓ Mark Done</button>` : ''}
+            ${doneAct || (a.action_state === 'dismissed') ? `<button type="button" class="btn-subtle btn-sm" data-app-undo="${esc(a.job_id)}">Undo</button>` : ''}
+            ${emailUrl ? `<a class="btn-subtle btn-sm" href="${esc(emailUrl)}" target="_blank" rel="noopener noreferrer">Open Email ↗</a>` : ''}
             ${a.apply_url ? `<a class="btn-subtle btn-sm" href="${esc(a.apply_url)}" target="_blank" rel="noopener noreferrer">Open Form ↗</a>` : ''}
-            <button type="button" class="btn-white btn-sm" data-open-job="${esc(a.job_id)}">Inspect</button>
+            <button type="button" class="btn-subtle btn-sm" data-open-job="${esc(a.job_id)}">Inspect</button>
           </div>
         </div>
         <div class="app-meta">
@@ -633,7 +772,8 @@ function renderTrackedApplications() {
         </div>
         ${a.email_ack_subject ? `<div class="app-email-line">${emailUrl ? `<a class="email-link" href="${esc(emailUrl)}" target="_blank" rel="noopener noreferrer">${rejected ? '✕' : '✓'} ${esc(a.email_ack_subject)} ↗</a>` : `${rejected ? '✕' : '✓'} ${esc(a.email_ack_subject)}`}</div>` : ''}
         ${snippet ? `<div class="app-snippet">${esc(snippet)}</div>` : ''}
-        ${primaryAction ? `<div class="app-action-line"><span aria-hidden="true">→</span><span>${esc(primaryAction)}</span>${actionable && emailUrl ? ` <a class="email-link" href="${esc(emailUrl)}" target="_blank" rel="noopener noreferrer">Open in Gmail ↗</a>` : ''}</div>` : ''}
+        ${doneAct ? `<div class="action-note-line"><span>✓ ${esc(a.action_note || 'Follow-up completed')}</span>${a.action_completed_via ? `<code>${esc(a.action_completed_via)}</code>` : ''}</div>` : ''}
+        ${pendingAct && primaryAction ? `<div class="app-action-line"><span aria-hidden="true">→</span><span>${esc(primaryAction)}</span>${emailUrl ? ` <a class="email-link" href="${esc(emailUrl)}" target="_blank" rel="noopener noreferrer">Open in Gmail ↗</a>` : ''}</div>` : ''}
         <details class="app-details">
           <summary>Filled details &amp; JD snapshot</summary>
           <pre class="code-block">${esc(filledJson)}</pre>
@@ -645,6 +785,33 @@ function renderTrackedApplications() {
 
   box.querySelectorAll('[data-open-job]').forEach((btn) => {
     btn.addEventListener('click', () => openJobDetail(btn.dataset.openJob));
+  });
+  box.querySelectorAll('[data-app-done]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/applications/${btn.dataset.appDone}/action`, {
+          method: 'POST',
+          body: JSON.stringify({ action_state: 'completed', note: 'Completed follow-up / assessment' }),
+        });
+        showBanner('Marked action item as done. It will only re-open if a newer email arrives.');
+        await loadAll();
+      } catch (err) {
+        showBanner(`Update failed: ${err.message}`);
+      }
+    });
+  });
+  box.querySelectorAll('[data-app-undo]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/applications/${btn.dataset.appUndo}/action`, {
+          method: 'POST',
+          body: JSON.stringify({ action_state: 'pending', note: '' }),
+        });
+        await loadAll();
+      } catch (err) {
+        showBanner(`Undo failed: ${err.message}`);
+      }
+    });
   });
 }
 
@@ -843,10 +1010,24 @@ function wireJumps(root = document) {
     el.addEventListener('click', () => {
       switchView(el.dataset.jump);
       if (el.dataset.appFilter) setAppFilter(el.dataset.appFilter);
+      if (el.dataset.outFilter) setOutreachFilter(el.dataset.outFilter);
     });
   });
 }
 wireJumps(document);
+
+for (const btn of $$('[data-chart-mode]')) {
+  btn.addEventListener('click', () => {
+    state.chartMode = btn.dataset.chartMode;
+    state.activeChartIdx = 0;
+    for (const b of $$('[data-chart-mode]')) {
+      const on = b.dataset.chartMode === state.chartMode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    renderHeroChart();
+  });
+}
 
 for (const btn of $$('#app-filter-group .seg-btn')) {
   btn.addEventListener('click', () => setAppFilter(btn.dataset.appFilter));
@@ -943,9 +1124,15 @@ function outreachStatusPill(item) {
 
 function outreachReplyPill(item) {
   const rs = item.reply_stage || 'awaiting_reply';
+  const ast = item.action_state || 'none';
   if (item.status !== 'sent' || rs === 'awaiting_reply') return '';
+  if (ast === 'rerouted') return '<span class="pill ok">↗ Re-routed</span>';
+  if (ast === 'completed') return '<span class="pill ok">✓ Handled</span>';
+  if (ast === 'dismissed') return '<span class="pill">— Dismissed</span>';
   if (rs === 'interview_invite') return '<span class="pill bright">◆ Interview Invite</span>';
   if (rs === 'action_required') return '<span class="pill warn">▲ Action Needed</span>';
+  if (rs === 'wrong_contact') return '<span class="pill warn">⚠ Wrong Email</span>';
+  if (rs === 'auto_reply') return '<span class="pill">○ Auto-Reply / OOO</span>';
   if (rs === 'rejected') return '<span class="pill bad">✕ Not Hiring / Rejected</span>';
   if (rs === 'bounced') return '<span class="pill bad">✕ Bounced</span>';
   if (rs === 'delivery_delayed') return '<span class="pill warn">⏳ Delivery Delayed</span>';
@@ -1058,6 +1245,8 @@ function renderOutreach() {
   setTxt('#outreach-count-all', counts.all || 0);
   setTxt('#outreach-count-sent', counts.sent || 0);
   setTxt('#outreach-count-replies', counts.replies || 0);
+  setTxt('#outreach-count-auto', counts.auto_replies || 0);
+  setTxt('#outreach-count-wrong', counts.wrong_contact || 0);
   setTxt('#outreach-count-rejected', counts.rejected || 0);
   setTxt('#outreach-count-queued', counts.queued || 0);
   setTxt('#outreach-count-failed', counts.failed || 0);
@@ -1068,29 +1257,38 @@ function renderOutreach() {
     const rs = it.reply_stage || 'awaiting_reply';
     const isBounce = rs === 'bounced' || rs === 'delivery_delayed';
     const isRej = rs === 'rejected';
+    const isAuto = rs === 'auto_reply';
+    const isWrong = rs === 'wrong_contact';
     if (state.outreachFilter === 'sent' && it.status !== 'sent') return false;
-    if (state.outreachFilter === 'replies' && (it.status !== 'sent' || !rs || rs === 'awaiting_reply' || isBounce || isRej)) return false;
+    if (state.outreachFilter === 'replies' && (it.status !== 'sent' || !rs || rs === 'awaiting_reply' || isBounce || isRej || isAuto || isWrong)) return false;
+    if (state.outreachFilter === 'auto_replies' && (it.status !== 'sent' || !isAuto)) return false;
+    if (state.outreachFilter === 'wrong_contact' && (it.status !== 'sent' || !isWrong)) return false;
     if (state.outreachFilter === 'rejected' && (it.status !== 'sent' || !isRej)) return false;
     if (state.outreachFilter === 'queued' && !['queued', 'sending'].includes(it.status)) return false;
     if (state.outreachFilter === 'failed' && !['failed', 'skipped'].includes(it.status) && rs !== 'bounced') return false;
-    if (q && !`${it.company} ${it.role_title} ${it.recipient_email} ${it.source_platform} ${it.draft_subject}`.toLowerCase().includes(q)) return false;
+    if (q && !`${it.company} ${it.role_title} ${it.recipient_email} ${it.source_platform} ${it.draft_subject} ${it.redirect_email || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
 
   if (!filtered.length) {
-    box.innerHTML = '<p class="empty-state">No outreach items in this tab yet. Click <strong>Discover Leads</strong> to preview matches or <strong>Run Outreach Batch (20)</strong> to discover and auto-send with natural spacing.</p>';
+    box.innerHTML = '<p class="empty-state">No outreach items in this tab yet.</p>';
     return;
   }
 
   box.innerHTML = filtered.map((it) => {
     const preview = (it.draft_body || '').replace(/\s+/g, ' ').slice(0, 175);
     const rs = it.reply_stage || 'awaiting_reply';
+    const ast = it.action_state || 'none';
     const isBounce = rs === 'bounced' || rs === 'delivery_delayed';
     const isRej = rs === 'rejected';
-    const hasReply = it.status === 'sent' && rs && rs !== 'awaiting_reply' && !isBounce && !isRej;
+    const isAuto = rs === 'auto_reply';
+    const isWrong = rs === 'wrong_contact';
+    const handled = ast === 'completed' || ast === 'dismissed' || ast === 'rerouted';
+    const hasHumanReply = it.status === 'sent' && rs && rs !== 'awaiting_reply' && !isBounce && !isRej && !isAuto && !isWrong;
     const hasDeliveryIssue = it.status === 'sent' && isBounce;
+    const redirUrl = safeUrl(it.redirect_url || '');
     return `
-      <article class="app-card ${hasReply ? 'needs-action' : ''} ${rs === 'bounced' || rs === 'rejected' ? 'rejected-card' : ''}">
+      <article class="app-card ${hasHumanReply && !handled ? 'needs-action' : ''} ${handled ? 'action-done-card' : ''} ${isWrong && !handled ? 'wrong-contact-card' : ''} ${rs === 'bounced' || rs === 'rejected' ? 'rejected-card' : ''}">
         <div class="app-head">
           <div class="app-title-group">
             <span class="app-company">${esc(it.company)}</span>
@@ -1100,11 +1298,14 @@ function renderOutreach() {
             ${outreachReplyPill(it)}
           </div>
           <div class="row-actions">
-            ${safeUrl(it.gmail_thread_url) ? `<a class="${hasReply ? 'btn-white' : 'btn-subtle'} btn-sm" href="${esc(safeUrl(it.gmail_thread_url))}" target="_blank" rel="noopener noreferrer">Open Email ↗</a>` : ''}
+            ${hasHumanReply && !handled ? `<button type="button" class="btn-white btn-sm" data-outreach-done="${esc(it.outreach_id)}">✓ Mark Done</button>` : ''}
+            ${isWrong && !handled ? `<button type="button" class="btn-subtle btn-sm" data-outreach-dismiss="${esc(it.outreach_id)}">Dismiss</button>` : ''}
+            ${handled ? `<button type="button" class="btn-subtle btn-sm" data-outreach-undo="${esc(it.outreach_id)}">Undo</button>` : ''}
+            ${safeUrl(it.gmail_thread_url) ? `<a class="btn-subtle btn-sm" href="${esc(safeUrl(it.gmail_thread_url))}" target="_blank" rel="noopener noreferrer">Open Email ↗</a>` : ''}
             ${safeUrl(it.post_url) ? `<a class="btn-subtle btn-sm" href="${esc(safeUrl(it.post_url))}" target="_blank" rel="noopener noreferrer">Open Post ↗</a>` : ''}
             ${it.status === 'queued' ? `<button type="button" class="btn-subtle btn-sm" data-outreach-skip="${esc(it.outreach_id)}">Skip</button>` : ''}
             ${['failed', 'skipped'].includes(it.status) ? `<button type="button" class="btn-subtle btn-sm" data-outreach-retry="${esc(it.outreach_id)}">Retry</button>` : ''}
-            <button type="button" class="btn-white btn-sm" data-outreach-inspect="${esc(it.outreach_id)}">Inspect</button>
+            <button type="button" class="btn-subtle btn-sm" data-outreach-inspect="${esc(it.outreach_id)}">Inspect</button>
           </div>
         </div>
         <div class="app-meta">
@@ -1115,13 +1316,70 @@ function renderOutreach() {
         ${preview ? `<div class="app-snippet">${esc(preview)}…</div>` : ''}
         ${it.skip_reason ? `<div class="app-action-line"><span aria-hidden="true">!</span><span>${esc(it.skip_reason)}</span></div>` : ''}
         ${hasDeliveryIssue && it.reply_snippet ? `<div class="app-action-line"><span aria-hidden="true">✕</span><span>${esc(it.reply_snippet)}</span></div>` : ''}
-        ${hasReply && it.reply_snippet ? `<div class="app-action-line"><span aria-hidden="true">↩</span><span>${esc(it.reply_subject ? `${it.reply_subject}: ` : '')}${esc(it.reply_snippet)}</span></div>` : ''}
+        ${(hasHumanReply || isAuto || isWrong) && it.reply_snippet ? `<div class="app-action-line"><span aria-hidden="true">${isWrong ? '⚠' : '↩'}</span><span>${esc(it.reply_subject ? `${it.reply_subject}: ` : '')}${esc(it.reply_snippet)}</span></div>` : ''}
+        ${handled && it.action_note ? `<div class="action-note-line"><span>✓ ${esc(it.action_note)}</span></div>` : ''}
+        ${isWrong && !handled ? `
+          <div class="reroute-bar">
+            <input type="email" class="field-input" id="reroute-${esc(it.outreach_id)}" value="${esc(it.redirect_email || '')}" placeholder="Alternate hiring email (e.g. careers@company.com)" aria-label="Alternate hiring email" />
+            <button type="button" class="btn-white btn-sm" data-outreach-reroute="${esc(it.outreach_id)}">↗ Re-route Email</button>
+            ${redirUrl ? `<a class="btn-subtle btn-sm" href="${esc(redirUrl)}" target="_blank" rel="noopener noreferrer">Open Careers ↗</a>` : ''}
+            ${redirUrl ? `<button type="button" class="btn-subtle btn-sm" data-import-portal="${esc(redirUrl)}" data-import-company="${esc(it.company)}" data-import-title="${esc(it.role_title)}">Import Portal Job</button>` : ''}
+          </div>
+        ` : ''}
       </article>
     `;
   }).join('');
 
   box.querySelectorAll('[data-outreach-inspect]').forEach((btn) => {
     btn.addEventListener('click', () => openOutreachDetail(btn.dataset.outreachInspect));
+  });
+  box.querySelectorAll('[data-outreach-done]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/outreach/${btn.dataset.outreachDone}/action`, { method: 'POST', body: JSON.stringify({ action_state: 'completed', note: 'Replied / handled manually' }) });
+        await loadAll();
+      } catch (err) { showBanner(`Action failed: ${err.message}`); }
+    });
+  });
+  box.querySelectorAll('[data-outreach-dismiss]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/outreach/${btn.dataset.outreachDismiss}/action`, { method: 'POST', body: JSON.stringify({ action_state: 'dismissed', note: 'Wrong contact dismissed' }) });
+        await loadAll();
+      } catch (err) { showBanner(`Dismiss failed: ${err.message}`); }
+    });
+  });
+  box.querySelectorAll('[data-outreach-undo]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api(`/api/outreach/${btn.dataset.outreachUndo}/action`, { method: 'POST', body: JSON.stringify({ action_state: 'pending', note: '' }) });
+        await loadAll();
+      } catch (err) { showBanner(`Undo failed: ${err.message}`); }
+    });
+  });
+  box.querySelectorAll('[data-outreach-reroute]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const oid = btn.dataset.outreachReroute;
+      const newEmail = ($(`#reroute-${oid}`)?.value || '').trim();
+      if (!newEmail) { showBanner('Enter a valid alternate hiring email to re-route.'); return; }
+      try {
+        const res = await api(`/api/outreach/${oid}/reroute`, { method: 'POST', body: JSON.stringify({ new_email: newEmail }) });
+        showBanner(res.created ? `Queued new outreach email to ${newEmail}.` : `${newEmail} is already in outreach.`);
+        await loadAll();
+      } catch (err) { showBanner(`Re-route failed: ${err.message}`); }
+    });
+  });
+  box.querySelectorAll('[data-import-portal]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await api('/api/jobs/manual', {
+          method: 'POST',
+          body: JSON.stringify({ url: btn.dataset.importPortal, company: btn.dataset.importCompany, title: btn.dataset.importTitle }),
+        });
+        showBanner(`Imported portal job for ${res.job.company} (${res.job.compatibility_score}/100).`);
+        await loadAll();
+      } catch (err) { showBanner(`Import failed: ${err.message}`); }
+    });
   });
   box.querySelectorAll('[data-outreach-skip]').forEach((btn) => {
     btn.addEventListener('click', async () => {

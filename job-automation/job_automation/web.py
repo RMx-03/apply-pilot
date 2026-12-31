@@ -77,6 +77,16 @@ class OutreachStartRequest(BaseModel):
     sources: list[str] | None = None
 
 
+class ActionStateRequest(BaseModel):
+    action_state: str  # "completed" | "dismissed" | "pending"
+    note: str = ""
+
+
+class OutreachRerouteRequest(BaseModel):
+    new_email: str
+    note: str = ""
+
+
 def create_app(
     db_path: Path = DB_PATH,
     kb_root: Path = KB_ROOT,
@@ -249,7 +259,9 @@ def create_app(
         actionable = sum(
             1
             for a in apps
-            if a.get("submission_status") == "submitted" and a.get("email_stage") in ACTIONABLE_STAGES
+            if a.get("submission_status") == "submitted"
+            and a.get("email_stage") in ACTIONABLE_STAGES
+            and (a.get("action_state") or "none") not in ("completed", "dismissed", "rerouted")
         )
         personal = kb.personal_details()
         full_name = str(personal.get("full_name") or "Candidate").strip()
@@ -265,8 +277,13 @@ def create_app(
             },
             "qualification_gate": kb.gate_status(),
             "stats": db.dashboard_stats(),
+            "overview": db.pooled_overview_stats(actionable_stages=ACTIONABLE_STAGES),
             "email_auto_sync": {**sync_state, "replies_needing_action": actionable},
         }
+
+    @app.get("/api/overview")
+    def get_overview() -> dict[str, Any]:
+        return db.pooled_overview_stats(actionable_stages=ACTIONABLE_STAGES)
 
     @app.get("/api/boards")
     def interactive_boards() -> dict[str, Any]:
@@ -278,12 +295,28 @@ def create_app(
         actionable = sum(
             1
             for a in apps
-            if a.get("submission_status") == "submitted" and a.get("email_stage") in ACTIONABLE_STAGES
+            if a.get("submission_status") == "submitted"
+            and a.get("email_stage") in ACTIONABLE_STAGES
+            and (a.get("action_state") or "none") not in ("completed", "dismissed", "rerouted")
         )
         return {
             "applications": apps,
             "email_auto_sync": {**sync_state, "replies_needing_action": actionable},
         }
+
+    @app.post("/api/applications/{job_id}/action")
+    def update_application_action(job_id: str, req: ActionStateRequest) -> dict[str, Any]:
+        if req.action_state not in ("completed", "dismissed", "pending", "none"):
+            raise HTTPException(status_code=400, detail=f"Invalid action_state: {req.action_state}")
+        updated = db.set_application_action_state(
+            job_id,
+            action_state=req.action_state,
+            note=req.note,
+            completed_via="manual",
+        )
+        if not updated:
+            raise HTTPException(status_code=404, detail="Application record not found")
+        return {"application": updated}
 
     @app.post("/api/applications/check-emails")
     async def trigger_email_check() -> dict[str, Any]:
@@ -442,8 +475,23 @@ def create_app(
         replies_items = [
             x
             for x in sent_items
-            if (x.get("reply_stage") or "awaiting_reply") not in ("", "awaiting_reply", "bounced", "delivery_delayed", "rejected")
+            if (x.get("reply_stage") or "awaiting_reply") not in ("", "awaiting_reply", "bounced", "delivery_delayed", "rejected", "auto_reply", "wrong_contact")
         ]
+        auto_reply_items = [
+            x
+            for x in sent_items
+            if (x.get("reply_stage") or "") == "auto_reply"
+        ]
+        wrong_contact_items = [
+            x
+            for x in sent_items
+            if (x.get("reply_stage") or "") == "wrong_contact"
+        ]
+        wrong_contact_open = sum(
+            1
+            for x in wrong_contact_items
+            if (x.get("action_state") or "none") not in ("completed", "dismissed", "rerouted")
+        )
         rejected_items = [
             x
             for x in sent_items
@@ -466,6 +514,9 @@ def create_app(
                 "all": len(items),
                 "sent": len(sent_items),
                 "replies": len(replies_items),
+                "auto_replies": len(auto_reply_items),
+                "wrong_contact": len(wrong_contact_items),
+                "wrong_contact_open": wrong_contact_open,
                 "rejected": len(rejected_items),
                 "bounced": len(bounced_items),
                 "queued": len(queued_items),
@@ -522,6 +573,45 @@ def create_app(
             raise HTTPException(status_code=400, detail=f"Cannot retry email with status '{existing['status']}'")
         updated = db.update_outreach_status(outreach_id, status="queued")
         return {"item": updated}
+
+    @app.post("/api/outreach/{outreach_id}/action")
+    def update_outreach_action(outreach_id: str, req: ActionStateRequest) -> dict[str, Any]:
+        if req.action_state not in ("completed", "dismissed", "pending", "rerouted", "none"):
+            raise HTTPException(status_code=400, detail=f"Invalid action_state: {req.action_state}")
+        updated = db.set_outreach_action_state(
+            outreach_id,
+            action_state=req.action_state,
+            note=req.note,
+            completed_via="manual",
+        )
+        if not updated:
+            raise HTTPException(status_code=404, detail="Outreach lead not found")
+        return {"item": updated}
+
+    @app.post("/api/outreach/{outreach_id}/reroute")
+    def reroute_outreach_item(outreach_id: str, req: OutreachRerouteRequest) -> dict[str, Any]:
+        existing = db.get_outreach_email(outreach_id)
+        if not existing:
+            raise HTTPException(status_code=404, detail="Outreach lead not found")
+        new_lead_ctx = {
+            **existing,
+            "recipient_email": req.new_email.strip().lower(),
+            "recipient_name": "",
+        }
+        try:
+            draft = draft_outreach_email(kb, new_lead_ctx, variant_index=0)
+            old_updated, new_rec, created = db.reroute_outreach_email(
+                outreach_id,
+                new_email=req.new_email,
+                draft_subject=draft["subject"],
+                draft_body=draft["body"],
+                note=req.note,
+            )
+        except (ValueError, ConfidentialityViolationError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"old_item": old_updated, "new_item": new_rec, "created": created}
 
     return app
 

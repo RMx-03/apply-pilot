@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>Apply Pilot — Job Pipeline</title>
-  <link rel="stylesheet" href="/static/styles.css?v=12" />
+  <link rel="stylesheet" href="/static/styles.css?v=13" />
 </head>
 <body>
   <div class="app-frame" id="app-frame">
@@ -181,55 +181,72 @@
 
       <div id="status-banner" class="toast" role="status" aria-live="polite" hidden></div>
 
-      <!-- VIEW 1: DASHBOARD (Bento Overview matching reference layout) -->
+      <!-- VIEW 1: DASHBOARD (Unified Pooled Funnel: Portal + Direct Email Outreach) -->
       <section class="view-section" id="view-dashboard" data-view="dashboard">
-        <!-- Row 1: 3 Clean KPI Bento Cards -->
-        <div class="kpi-row">
-          <button type="button" class="bento-card kpi-card" data-jump="opportunities">
-            <div class="kpi-top">
-              <span class="card-kicker">Eligible Remote Roles</span>
-              <span id="kpi-elig-delta" class="trend-pill up">↑ India / Global</span>
-            </div>
-            <div class="kpi-bottom">
-              <strong id="stat-eligible" class="kpi-num">0</strong>
-              <span class="kpi-compare"><span id="kpi-shortlisted-note" class="text-up">0 orgs</span> discovered</span>
-            </div>
-          </button>
-
-          <button type="button" class="bento-card kpi-card" data-jump="applications" data-app-filter="submitted">
-            <div class="kpi-top">
-              <span class="card-kicker">Email Ack Rate</span>
-              <span id="kpi-ack-delta" class="trend-pill up">↑ Verified</span>
-            </div>
-            <div class="kpi-bottom">
-              <strong id="stat-ack-rate" class="kpi-num">0%</strong>
-              <span class="kpi-compare"><span id="stat-submitted-inline" class="text-up">0/0</span> confirmed</span>
-            </div>
-          </button>
-
+        <!-- Row 1: 4 Pooled KPI Bento Cards -->
+        <div class="kpi-row kpi-row-4">
           <button type="button" class="bento-card kpi-card" data-jump="applications" data-app-filter="all">
             <div class="kpi-top">
-              <span class="card-kicker">Submitted Applications</span>
-              <span id="kpi-action-delta" class="trend-pill up">✓ Submitted Only</span>
+              <span class="card-kicker">Total Applications Sent</span>
+              <span id="kpi-24h-pill" class="trend-pill up">+0 last 24h</span>
             </div>
             <div class="kpi-bottom">
-              <strong id="stat-action" class="kpi-num">0</strong>
-              <span class="kpi-compare"><span id="stat-prefilled-inline" class="text-up">0</span> email acknowledged</span>
+              <strong id="stat-total-sent" class="kpi-num">0</strong>
+              <span class="kpi-compare"><span id="stat-total-split" class="text-up">0 portal · 0 email</span></span>
+            </div>
+          </button>
+
+          <button type="button" class="bento-card kpi-card" data-jump="applications" data-app-filter="acknowledged">
+            <div class="kpi-top">
+              <span class="card-kicker">Overall Response Rate</span>
+              <span id="kpi-delivery-pill" class="trend-pill up">0% delivered</span>
+            </div>
+            <div class="kpi-bottom">
+              <strong id="stat-response-rate" class="kpi-num">0%</strong>
+              <span class="kpi-compare"><span id="stat-delivered-inline" class="text-up">0 delivered</span> · ack <span id="stat-ack-rate-inline">0%</span></span>
+            </div>
+          </button>
+
+          <button type="button" class="bento-card kpi-card" data-jump="applications" data-app-filter="replies">
+            <div class="kpi-top">
+              <span class="card-kicker">Needs Your Action</span>
+              <span id="kpi-action-pill" class="trend-pill up">Clear</span>
+            </div>
+            <div class="kpi-bottom">
+              <strong id="stat-needs-action" class="kpi-num">0</strong>
+              <span class="kpi-compare"><span id="stat-done-inline" class="text-up">0 done</span> · <span id="stat-wrong-inline">0 wrong email</span></span>
+            </div>
+          </button>
+
+          <button type="button" class="bento-card kpi-card" data-jump="applications" data-app-filter="rejected">
+            <div class="kpi-top">
+              <span class="card-kicker">Interviews &amp; Outcomes</span>
+              <span id="kpi-rej-pill" class="trend-pill down">0% rejected</span>
+            </div>
+            <div class="kpi-bottom">
+              <strong id="stat-interviews" class="kpi-num">0</strong>
+              <span class="kpi-compare">interviews · <span id="stat-rejected-inline" class="text-down">0 rejected</span></span>
             </div>
           </button>
         </div>
 
-        <!-- Row 2: Full-Width Monochrome Area Chart Card -->
+        <!-- Row 2: Full-Width Monochrome Area Chart Card (Daily Pooled Flow / Org Fit Curve) -->
         <article class="bento-card chart-card">
           <div class="chart-header">
             <div>
               <div class="card-kicker-row">
-                <span class="card-kicker">Top Organizations Match Curve</span>
-                <span class="info-dot" title="Compatibility scores across tracked unique organizations">i</span>
+                <span class="card-kicker" id="chart-kicker">Pooled Application Flow (Last 14 Days)</span>
+                <span class="info-dot" title="Combined daily Portal submissions and Direct Email Outreach sends">i</span>
               </div>
-              <strong id="chart-hero-val" class="chart-hero">0 / 100 avg</strong>
+              <strong id="chart-hero-val" class="chart-hero">0 sent</strong>
             </div>
-            <span id="chart-trend-pill" class="trend-pill up">↑ 1 best-fit role / org</span>
+            <div class="chart-header-right">
+              <div class="seg-group chart-mode-toggle" role="group" aria-label="Chart mode">
+                <button type="button" class="seg-btn active" data-chart-mode="flow" aria-pressed="true">Daily Flow</button>
+                <button type="button" class="seg-btn" data-chart-mode="fit" aria-pressed="false">Org Fit Curve</button>
+              </div>
+              <span id="chart-trend-pill" class="trend-pill up">↑ 0 last 7d</span>
+            </div>
           </div>
 
           <div class="area-chart-wrap" id="area-chart-wrap">
@@ -237,46 +254,39 @@
           </div>
         </article>
 
-        <!-- Row 3: 2-Column Bento Cards (Pipeline Management + Org Fit Bars) -->
+        <!-- Row 3: 2-Column Bento Cards (Unified Funnel + Follow-Up Health) -->
         <div class="bento-two-col">
-          <!-- Left: Pipeline Management with tabs, segmented bar & 2x2 sub-cards -->
           <article class="bento-card">
             <div class="card-head-simple">
-              <h2>Pipeline Management</h2>
+              <h2>Unified Funnel</h2>
             </div>
 
-            <div class="mini-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Pipeline breakdown views">
-              <button type="button" role="tab" id="pm-tab-status" class="mini-tab" aria-selected="true" focusgroupstart data-pm="status">Status</button>
-              <button type="button" role="tab" id="pm-tab-sources" class="mini-tab" aria-selected="false" tabindex="-1" data-pm="sources">Sources</button>
+            <div class="mini-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Unified funnel breakdown views">
+              <button type="button" role="tab" id="pm-tab-status" class="mini-tab" aria-selected="true" focusgroupstart data-pm="status">Overall Flow</button>
+              <button type="button" role="tab" id="pm-tab-sources" class="mini-tab" aria-selected="false" tabindex="-1" data-pm="sources">By Channel</button>
               <button type="button" role="tab" id="pm-tab-tracks" class="mini-tab" aria-selected="false" tabindex="-1" data-pm="tracks">Role Tracks</button>
             </div>
 
             <div class="seg-progress" id="pm-progress" aria-hidden="true"></div>
 
             <div class="pm-grid" id="pm-grid">
-              <!-- 2x2 interactive sub-cards rendered by app.js -->
+              <!-- Populated by app.js -->
             </div>
           </article>
 
-          <!-- Right: Monochrome Vertical Bar Chart Card -->
           <article class="bento-card">
             <div class="card-head-simple">
-              <h2>Application Readiness</h2>
-              <button type="button" class="icon-ghost" data-jump="applications" aria-label="Open applications" title="Open applications">⋮</button>
+              <h2>Follow-Up &amp; Reply Health</h2>
+              <button type="button" class="icon-ghost" data-jump="outreach" aria-label="Open direct outreach" title="Open direct outreach">⋮</button>
             </div>
 
             <div class="bar-hero-row">
-              <strong id="bar-hero-val" class="kpi-num">0</strong>
-              <span class="kpi-compare"><span id="bar-hero-sub" class="text-up">0 active</span> tracked orgs</span>
+              <strong id="health-hero-val" class="kpi-num">0</strong>
+              <span class="kpi-compare"><span id="health-hero-sub" class="text-up">0 awaiting response</span> pooled</span>
             </div>
 
-            <div class="bar-legend">
-              <span><i class="lg-dot white"></i>Fit Score</span>
-              <span><i class="lg-dot gray"></i>Target Floor</span>
-            </div>
-
-            <div class="bar-chart-wrap" id="bar-chart-wrap">
-              <!-- Crisp monochrome vertical bars rendered by app.js -->
+            <div id="followup-health-list" class="health-list">
+              <!-- Live pooled health rows rendered by app.js -->
             </div>
           </article>
         </div>
@@ -287,7 +297,8 @@
         <div class="controls-bar">
           <div class="seg-group" role="group" aria-label="Filter submitted applications" id="app-filter-group">
             <button type="button" class="seg-btn active" data-app-filter="all" aria-pressed="true">All Submitted <span id="filter-count-all" class="seg-count">0</span></button>
-            <button type="button" class="seg-btn" data-app-filter="replies" aria-pressed="false">Replies &amp; Action <span id="filter-count-replies" class="seg-count">0</span></button>
+            <button type="button" class="seg-btn" data-app-filter="replies" aria-pressed="false">Needs Action <span id="filter-count-replies" class="seg-count">0</span></button>
+            <button type="button" class="seg-btn" data-app-filter="done" aria-pressed="false">Action Done <span id="filter-count-done" class="seg-count">0</span></button>
             <button type="button" class="seg-btn" data-app-filter="acknowledged" aria-pressed="false">Email Acknowledged <span id="filter-count-acknowledged" class="seg-count">0</span></button>
             <button type="button" class="seg-btn" data-app-filter="rejected" aria-pressed="false">Rejected <span id="filter-count-rejected" class="seg-count">0</span></button>
             <button type="button" class="seg-btn" data-app-filter="awaiting" aria-pressed="false">Awaiting Ack <span id="filter-count-awaiting" class="seg-count">0</span></button>
@@ -337,6 +348,8 @@
             <button type="button" class="seg-btn active" data-outreach-filter="all" aria-pressed="true">All <span id="outreach-count-all" class="seg-count">0</span></button>
             <button type="button" class="seg-btn" data-outreach-filter="sent" aria-pressed="false">Sent <span id="outreach-count-sent" class="seg-count">0</span></button>
             <button type="button" class="seg-btn" data-outreach-filter="replies" aria-pressed="false">Replies <span id="outreach-count-replies" class="seg-count">0</span></button>
+            <button type="button" class="seg-btn" data-outreach-filter="auto_replies" aria-pressed="false">Auto-Reply / OOO <span id="outreach-count-auto" class="seg-count">0</span></button>
+            <button type="button" class="seg-btn" data-outreach-filter="wrong_contact" aria-pressed="false">Wrong Email <span id="outreach-count-wrong" class="seg-count">0</span></button>
             <button type="button" class="seg-btn" data-outreach-filter="rejected" aria-pressed="false">Rejected <span id="outreach-count-rejected" class="seg-count">0</span></button>
             <button type="button" class="seg-btn" data-outreach-filter="queued" aria-pressed="false">Queued <span id="outreach-count-queued" class="seg-count">0</span></button>
             <button type="button" class="seg-btn" data-outreach-filter="failed" aria-pressed="false">Failed / Skipped <span id="outreach-count-failed" class="seg-count">0</span></button>
@@ -466,6 +479,6 @@
     </div>
   </dialog>
 
-  <script src="/static/app.js?v=15" type="module"></script>
+  <script src="/static/app.js?v=16" type="module"></script>
 </body>
 </html>
