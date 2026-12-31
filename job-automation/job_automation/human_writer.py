@@ -110,6 +110,12 @@ def answer_subjective_question(
     def _gh_tail() -> str:
         return f" at {gh_url}" if gh_url else ""
 
+    if any(k in q for k in (
+        "disciplinary", "dismissed", "terminated", "criminal", "convicted", "felony",
+        "legal charges", "pending charges", "medical condition", "injury or illness",
+    )):
+        return "No"
+
     if any(k in q for k in ("system integration", "describe an api", "api or system")) and subj.get("system_integration"):
         return humanize_text(subj["system_integration"])
 

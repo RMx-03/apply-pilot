@@ -442,7 +442,12 @@ def create_app(
         replies_items = [
             x
             for x in sent_items
-            if (x.get("reply_stage") or "awaiting_reply") not in ("", "awaiting_reply", "bounced", "delivery_delayed")
+            if (x.get("reply_stage") or "awaiting_reply") not in ("", "awaiting_reply", "bounced", "delivery_delayed", "rejected")
+        ]
+        rejected_items = [
+            x
+            for x in sent_items
+            if (x.get("reply_stage") or "") == "rejected"
         ]
         bounced_items = [
             x
@@ -461,6 +466,7 @@ def create_app(
                 "all": len(items),
                 "sent": len(sent_items),
                 "replies": len(replies_items),
+                "rejected": len(rejected_items),
                 "bounced": len(bounced_items),
                 "queued": len(queued_items),
                 "failed": len(failed_items),

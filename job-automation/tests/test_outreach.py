@@ -1252,10 +1252,11 @@ def test_outreach_bounce_tracking_support_survey_filter_and_checked_timestamps(t
     assert db.get_outreach_email(oid_quiet)["reply_stage"] == "awaiting_reply"
     assert db.get_outreach_email(oid_quiet)["last_reply_checked_at"] != ""
 
-    # Verify API counts separate bounces from real replies
+    # Verify API counts separate bounces and rejections from real replies
     app = create_app(db_path=tmp_path / "bounces.db", packets_root=tmp_path / "pkts", enable_auto_email_sync=False)
     counts = TestClient(app).get("/api/outreach").json()["counts"]
-    assert counts["replies"] == 1
+    assert counts["replies"] == 0
+    assert counts["rejected"] == 1
     assert counts["bounced"] == 3
     assert counts["failed"] == 2  # 2 hard bounces appear in failed count
 
@@ -1393,10 +1394,12 @@ def test_transient_per_minute_quota_retries_instead_of_halting_batch(tmp_path: P
 
 
 def test_outreach_writer_balances_enterprise_and_side_projects_across_roles():
+    import re
     from job_automation.human_writer import audit_human_writing
     from job_automation.kb_bridge import CandidateKB
     from job_automation.outreach_writer import draft_outreach_email
 
+    vanity_re = re.compile(r"\b(?:\d+\s+(?:prs?|commits?|merged|test\s+files?)|\d+-commit|81\s+of\s+83)\b", re.I)
     kb = CandidateKB()
     cases = [
         (
@@ -1435,6 +1438,7 @@ def test_outreach_writer_balances_enterprise_and_side_projects_across_roles():
         for token in must_include:
             assert token in d["body"], f"Missing '{token}' in {role} draft: {d['body']}"
         assert "ChromaDB" not in d["body"]
+        assert not vanity_re.search(d["body"]), f"Vanity count leaked in {role} draft: {d['body']}"
         assert audit_human_writing(d["body"]) == []
         assert kb.check_confidential(d["subject"] + "\n" + d["body"]) == []
 
@@ -1451,6 +1455,8 @@ def test_outreach_writer_balances_enterprise_and_side_projects_across_roles():
     d_odd = draft_outreach_email(kb, default_lead, variant_index=1)
     assert "Oracle VPD" in d_even["body"] and "FinSight" in d_even["body"] and "IncidentBench" not in d_even["body"]
     assert "PulseFlow Systems" in d_odd["body"] and "IncidentBench" in d_odd["body"] and "FinSight" not in d_odd["body"]
+    assert not vanity_re.search(d_even["body"])
+    assert not vanity_re.search(d_odd["body"])
 
 
 

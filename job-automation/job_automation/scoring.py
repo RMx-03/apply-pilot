@@ -55,7 +55,7 @@ ROLE_FIT_TERMS = [
 
 
 SENIOR_OVERQUALIFIED_TITLE_PATTERNS = re.compile(
-    r"\b(?:senior|sr\.?|staff|principal|lead|tech\s+lead|team\s+lead|architect|director|vp|vice\s+president|head\s+of|manager|distinguished|fellow|ic4|ic5|ic6|l5|l6)\b",
+    r"\b(?:senior|sr\.?|staff|principal|lead|tech\s+lead|team\s+lead|architect|director|vp|vice\s+president|head\s+of|manager|distinguished|fellow|ic4|ic5|ic6|l5|l6|sde\s*[- ]?(?:iii|3))\b",
     re.IGNORECASE,
 )
 
@@ -72,6 +72,8 @@ PREFERRED_ROLE_TITLE_PATTERNS = re.compile(
     r"(?:golang|go|java|node(?:\.?js)?|typescript)\s+(?:backend\s+|software\s+)?(?:engineer|developer)|"
     r"full[- ]?stack\s+(?:software\s+|web\s+)?(?:engineer|developer)|"
     r"software\s+(?:development\s+)?(?:engineer|developer)|"
+    r"sde(?:\s*[- ]?(?:i|ii|1|2))?(?:\s*[-–—/]\s*(?:backend|back[- ]?end|full[- ]?stack|ai|ml|platform|systems|software))?|"
+    r"back[- ]?end\s*[-–—]\s*sde(?:\s*[- ]?(?:i|ii|1|2))?|"
     r"(?:distributed\s+|cloud\s+|ai\s+|backend\s+|software\s+|platform\s+)?systems?\s+engineer|"
     r"(?:platform|ai\s+infrastructure|founding|product|api|forward\s+deployed)\s+engineer"
     r")\b",
