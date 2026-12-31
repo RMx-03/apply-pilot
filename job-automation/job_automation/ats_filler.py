@@ -40,6 +40,7 @@ CAPTCHA_INDICATORS = [
 CONFIRMATION_PATTERNS = re.compile(
     r"(?:thank\s+you\s+for\s+applying|thank\s+you\s+for\s+your\s+application|"
     r"application\s+(?:has\s+been\s+)?(?:submitted|received)|"
+    r"resume\s+submitted|"
     r"we(?:'ve|\s+have)\s+received\s+your\s+application|thanks\s+for\s+applying|"
     r"your\s+application\s+was\s+submitted|successfully\s+(?:submitted|applied)|"
     r"thank\s+you\s+for\s+your\s+interest|application\s+complete|"
@@ -123,6 +124,14 @@ def _extract_label(page: Any, el: Any) -> tuple[str, bool]:
     try:
         parent_lbl = el.evaluate(
             """(node) => {
+                // Wrapped <label>Text <input></label> — otherwise parent <form>/:scope > label would grab the FIRST label in the form!
+                if (node.closest && node.closest('label')) {
+                    const wrap = node.closest('label');
+                    if (wrap && wrap.innerText && wrap.innerText.trim().length > 1) {
+                        const first = wrap.innerText.trim().split('\\n')[0].trim();
+                        if (first && first.length < 220) return first;
+                    }
+                }
                 // First check direct previous sibling text (skip INPUT/SELECT/BUTTON/TEXTAREA and helper hints like 'Write "N/A"...' or 'Ex: ...')
                 let prev = node.previousElementSibling;
                 if (prev && prev.innerText && prev.innerText.trim().length > 2 && !['INPUT', 'SELECT', 'BUTTON', 'TEXTAREA'].includes(prev.tagName)) {
@@ -217,7 +226,7 @@ def _match_field_value(label_text: str, ats_fields: dict[str, Any], is_required:
         return None, "optional_twitter"
     if "portfolio" in low or "website" in low or "personal site" in low:
         return ats_fields["portfolio_url"], "portfolio_url"
-    if any(k in low for k in ("current company", "current employer", "currently working", "current organization", "current workplace", "most recent employer", "most recent company", "last company", "last employer", "current/ last company", "current/last company")) or re.match(r"^company\s*[*✱]?$", low):
+    if any(k in low for k in ("current company", "current employer", "currently working", "current organization", "current organisation", "current workplace", "most recent employer", "most recent company", "last company", "last employer", "current/ last company", "current/last company")) or re.match(r"^company\s*[*✱]?$", low):
         return ats_fields["current_company"], "current_company"
     if any(k in low for k in ("current position", "current title", "current job title", "current role", "current designation", "most recent job title", "most recent title", "most recent role", "last position", "last title", "last role", "current/ last position", "current/last position")):
         return str(ats_fields.get("current_title") or "Software Engineer"), "current_position"
@@ -237,7 +246,7 @@ def _match_field_value(label_text: str, ats_fields: dict[str, Any], is_required:
         return "Building reliable backend and AI systems end to end with clean tests and fast turnaround.", "superpower"
     if "tech stack" in low or "skillset" in low or "please update your technology" in low:
         return "Python, FastAPI, LangGraph, LangChain, PostgreSQL, Redis, Docker, AWS, React, TypeScript", "tech_stack"
-    if "relevant experience" in low or "experience (in years)" in low or re.match(r"^(?:years of )?experience\s*[*✱]?$", low):
+    if "relevant experience" in low or "experience (in years)" in low or "experience in years" in low or re.match(r"^(?:years of )?experience\s*[*✱]?$", low):
         return str(ats_fields.get("years_of_experience_primary") or "2"), "relevant_experience"
     if "current ctc" in low and "expected ctc" in low:
         return f"Current: {ats_fields.get('current_compensation', '')} | Expected: {ats_fields.get('expected_compensation', '')}", "current_and_expected_ctc"
@@ -311,6 +320,11 @@ def _match_field_value(label_text: str, ats_fields: dict[str, Any], is_required:
         return "Yes", "standard_attestation_yes"
     if "active member or contributor to any of our communities" in low:
         return "No", "wikimedia_community_no"
+    if any(k in low for k in (
+        "disciplinary", "dismissed", "terminated", "criminal", "convicted", "felony",
+        "legal charges", "pending charges", "medical condition", "injury or illness",
+    )):
+        return "No", "compliance_disclosure_no"
     if any(k in low for k in ("notice", "when can you start", "able to start", "could you start", "earliest start", "availability")):
         if "in days" in low or "(days)" in low or low == "notice_period":
             return "30", "notice_period_days"
@@ -472,6 +486,38 @@ def _fill_combobox(page: Any, el: Any, val: str, is_location: bool = False) -> b
         return False
 
 
+def _match_experience_bucket(options: list[str], yoe: float = 2.0) -> str | None:
+    """Pick the best matching native <select> option bucket for candidate YoE (e.g. '1 - 3 years', '2-4', '2+ years')."""
+    target_lo = int(yoe)
+    target_hi = target_lo + 1
+    candidates: list[tuple[int, str]] = []
+    for raw in options:
+        low = raw.strip().lower()
+        if not low or low.startswith("select") or low in ("--", "none", "n/a"):
+            continue
+        m_range = re.search(r"(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)", low)
+        if m_range:
+            lo, hi = float(m_range.group(1)), float(m_range.group(2))
+            if lo <= yoe <= hi:
+                candidates.append((0, raw))
+            continue
+        m_plus = re.search(r"(\d+(?:\.\d+)?)\s*\+", low)
+        if m_plus:
+            lo = float(m_plus.group(1))
+            if lo <= yoe:
+                candidates.append((1 if int(lo) == target_lo else 2, raw))
+            continue
+        m_exact = re.match(r"^\s*(\d+(?:\.\d+)?)\s*(?:yrs?|years?)?\s*$", low)
+        if m_exact:
+            val = float(m_exact.group(1))
+            if target_lo <= val <= target_hi:
+                candidates.append((0 if int(val) == target_lo else 1, raw))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda pair: pair[0])
+    return candidates[0][1]
+
+
 def _handle_native_selects(page: Any, ats_fields: dict[str, Any], filled: list[dict[str, str]]) -> str | None:
     """Fill native <select> elements for country, salary period, work authorization, sponsorship, and source.
     Returns a geo-ineligibility reason string if a required location select explicitly excludes India/Remote.
@@ -541,12 +587,24 @@ def _handle_native_selects(page: Any, ats_fields: dict[str, Any], filled: list[d
                     filled.append({"field": "currency_select", "mapped_to": "currency", "value": cur_m})
                     continue
 
-            # Manatal Years of Experience / Notice Period native selects
+            # Manatal / generic Years of Experience / Notice Period native selects
             if "2+ year" in opts_low or "2+ years" in opts_low:
                 yr2 = next((o for o in options if o.lower() in ("2+ year", "2+ years")), None)
                 if yr2:
                     sel.select_option(label=yr2)
                     filled.append({"field": "years_of_experience_select", "mapped_to": "years_experience_primary", "value": yr2})
+                    continue
+            label_text, is_req = _extract_label(page, sel)
+            low_lbl = label_text.lower()
+            if any(k in low_lbl or k in sel_name for k in ("years of experience", "experience", "exp")) and any(re.search(r"\d", o) for o in options):
+                try:
+                    yoe_val = float(ats_fields.get("years_of_experience_primary") or 2.0)
+                except (TypeError, ValueError):
+                    yoe_val = 2.0
+                target_exp = _match_experience_bucket(options, yoe_val)
+                if target_exp:
+                    sel.select_option(label=target_exp)
+                    filled.append({"field": label_text[:80] or sel_name or "years_of_experience_select", "mapped_to": "years_experience_primary", "value": target_exp})
                     continue
             if "immediately" in opts_low and "30 days" in opts_low:
                 np30 = next((o for o in options if o.lower() == "30 days"), None)
@@ -554,9 +612,6 @@ def _handle_native_selects(page: Any, ats_fields: dict[str, Any], filled: list[d
                     sel.select_option(label=np30)
                     filled.append({"field": "notice_period_select", "mapped_to": "notice_period", "value": np30})
                     continue
-
-            label_text, is_req = _extract_label(page, sel)
-            low_lbl = label_text.lower()
             if any(k in low_lbl for k in ("where did you find", "how did you hear", "referral source", "find us", "hear about")):
                 target = None
                 for pref in ("career", "company website", "job board", "linkedin", "google", "search", "other"):
@@ -956,6 +1011,9 @@ def prefill_ats_form(
                     fi = file_inputs.nth(fidx)
                     fi_id = (fi.get_attribute("id") or "").lower()
                     fi_name = (fi.get_attribute("name") or "").lower()
+                    fi_accept = (fi.get_attribute("accept") or "").lower()
+                    if fi_accept and any(img in fi_accept for img in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", "image/")) and not any(doc in fi_accept for doc in (".pdf", ".doc", "application/pdf")):
+                        continue
                     fi_lbl, _ = _extract_label(page, fi)
                     fi_ctx = ""
                     try:
@@ -1025,14 +1083,36 @@ def prefill_ats_form(
                     el_ph_raw = (el.get_attribute("placeholder") or "").lower()
                     if el_type in ("hidden", "checkbox", "radio", "file", "submit", "button"):
                         continue
-                    # Never touch anti-spam honeypot fields (e.g. Breezy hp_7f2b, Flexday botcheck) or intl-tel country search box
+                    # Never touch anti-spam honeypot fields (e.g. Breezy hp_*, botcheck, .trap/aria-hidden) or intl-tel country search box
                     if el_name_raw.startswith("hp_") or el_id_raw.startswith("hp_") or "honeypot" in el_name_raw or "botcheck" in el_name_raw or (el_type == "search" and el_ph_raw == "search"):
+                        continue
+                    try:
+                        is_trap = bool(
+                            el.evaluate(
+                                """(node) => {
+                                    let cur = node;
+                                    for (let d = 0; d < 4 && cur; d++) {
+                                        if (cur.getAttribute && cur.getAttribute('aria-hidden') === 'true') return true;
+                                        const cls = (typeof cur.className === 'string' ? cur.className : '').toLowerCase();
+                                        if (/(?:^|\\s)(?:trap|honeypot|hp-field)(?:\\s|$)/.test(cls)) return true;
+                                        cur = cur.parentElement;
+                                    }
+                                    return false;
+                                }"""
+                            )
+                        )
+                    except Exception:
+                        is_trap = False
+                    if is_trap:
                         continue
                     cur_val = el.input_value().strip()
                     if cur_val and not (el_type == "tel" and re.match(r"^\+\d{1,4}$", cur_val)):
                         continue
 
                     label_text, is_req = _extract_label(page, el)
+                    low_lbl = (label_text or "").lower()
+                    if any(phrase in low_lbl for phrase in ("leave empty", "leave blank", "do not fill")):
+                        continue
                     is_combo = (
                         (el.get_attribute("role") == "combobox")
                         or (el.get_attribute("aria-autocomplete") in ("list", "both"))
@@ -1406,7 +1486,7 @@ def prefill_ats_form(
                             cb_low = (cb_low + " " + cb.evaluate("n => (n.closest('div, label, form')?.innerText || '').toLowerCase()"))[:300]
                         except Exception:
                             pass
-                    if any(w in cb_low for w in ("acknowledge", "privacy", "consent", "agree", "confirm", "terms", "careers website", "currently work here")) or ("consent_given" in cb_name and "future" not in cb_name) or ("terms_and_condition" in cb_name) or ("current" in cb_name and "work" in cb_name):
+                    if any(w in cb_low for w in ("acknowledge", "privacy", "consent", "agree", "confirm", "terms", "careers website", "currently work here", "process your personal information", "allow us to process", "store your personal data")) or ("consent_given" in cb_name and "future" not in cb_name) or ("terms_and_condition" in cb_name) or ("current" in cb_name and "work" in cb_name):
                         try:
                             cb.click(force=True)
                         except Exception:
@@ -1627,25 +1707,47 @@ def prefill_ats_form(
                         submit_btn.click(timeout=10000)
                     except Exception:
                         submit_btn.click(force=True)
-                    page.wait_for_timeout(5000)
+                    page.wait_for_timeout(3000)
+                    post_gate = None
+                    body_after = ""
+                    shadow_confirm = False
+                    for poll_idx in range(6):
+                        post_gate = _detect_captcha_or_login(page)
+                        try:
+                            body_after = page.inner_text("body")[:25000]
+                        except Exception:
+                            body_after = ""
+                        try:
+                            shadow_confirm = page.locator(
+                                "text=/thank you for (?:applying|your application)|successfully submitted|resume submitted|application (?:has been )?(?:submitted|received)/i"
+                            ).count() > 0
+                        except Exception:
+                            shadow_confirm = False
+                        url_confirmed = page.url != pre_url and any(w in page.url.lower() for w in ("confirm", "thank", "success"))
+                        if post_gate or CONFIRMATION_PATTERNS.search(body_after) or shadow_confirm or url_confirmed or BOT_OR_ERROR_PATTERNS.search(body_after):
+                            break
+                        still_submitting = False
+                        try:
+                            still_submitting = bool(
+                                page.evaluate(
+                                    """() => Array.from(document.querySelectorAll('button, input[type="submit"]')).some(b => {
+                                        const st = window.getComputedStyle(b);
+                                        if (st.display === 'none' || st.visibility === 'hidden') return false;
+                                        const txt = (b.innerText || b.value || '').toLowerCase();
+                                        return /submitting|sending|processing|loading/.test(txt);
+                                    })"""
+                                )
+                            )
+                        except Exception:
+                            still_submitting = False
+                        if poll_idx >= 1 and not still_submitting:
+                            break
+                        if poll_idx < 5:
+                            page.wait_for_timeout(2500)
+
                     post_shot = screenshots_dir / f"{job_id}_post_submit.png"
                     page.screenshot(path=str(post_shot), full_page=False)
                     shot = post_shot
-
-                    post_gate = _detect_captcha_or_login(page)
-                    body_after = ""
-                    try:
-                        body_after = page.inner_text("body")[:4000]
-                    except Exception:
-                        pass
-
-                    shadow_confirm = False
-                    try:
-                        shadow_confirm = page.locator(
-                            "text=/thank you for (?:applying|your application)|successfully submitted|application (?:has been )?(?:submitted|received)/i"
-                        ).count() > 0
-                    except Exception:
-                        pass
 
                     if post_gate:
                         submitted_now = False
@@ -1703,7 +1805,7 @@ def prefill_ats_form(
                             submit_btn.click()
                             page.wait_for_timeout(5000)
                             page.screenshot(path=str(post_shot), full_page=False)
-                            body_after = (page.inner_text("body") or "")[:4000]
+                            body_after = (page.inner_text("body") or "")[:25000]
                             if CONFIRMATION_PATTERNS.search(body_after) or (page.url != pre_url and any(w in page.url.lower() for w in ("confirm", "thank", "success"))):
                                 submitted_now = True
                             else:

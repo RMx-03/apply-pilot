@@ -1058,6 +1058,7 @@ function renderOutreach() {
   setTxt('#outreach-count-all', counts.all || 0);
   setTxt('#outreach-count-sent', counts.sent || 0);
   setTxt('#outreach-count-replies', counts.replies || 0);
+  setTxt('#outreach-count-rejected', counts.rejected || 0);
   setTxt('#outreach-count-queued', counts.queued || 0);
   setTxt('#outreach-count-failed', counts.failed || 0);
   updateOutreachBanner();
@@ -1066,8 +1067,10 @@ function renderOutreach() {
   const filtered = state.outreach.filter((it) => {
     const rs = it.reply_stage || 'awaiting_reply';
     const isBounce = rs === 'bounced' || rs === 'delivery_delayed';
+    const isRej = rs === 'rejected';
     if (state.outreachFilter === 'sent' && it.status !== 'sent') return false;
-    if (state.outreachFilter === 'replies' && (it.status !== 'sent' || !rs || rs === 'awaiting_reply' || isBounce)) return false;
+    if (state.outreachFilter === 'replies' && (it.status !== 'sent' || !rs || rs === 'awaiting_reply' || isBounce || isRej)) return false;
+    if (state.outreachFilter === 'rejected' && (it.status !== 'sent' || !isRej)) return false;
     if (state.outreachFilter === 'queued' && !['queued', 'sending'].includes(it.status)) return false;
     if (state.outreachFilter === 'failed' && !['failed', 'skipped'].includes(it.status) && rs !== 'bounced') return false;
     if (q && !`${it.company} ${it.role_title} ${it.recipient_email} ${it.source_platform} ${it.draft_subject}`.toLowerCase().includes(q)) return false;
@@ -1083,7 +1086,8 @@ function renderOutreach() {
     const preview = (it.draft_body || '').replace(/\s+/g, ' ').slice(0, 175);
     const rs = it.reply_stage || 'awaiting_reply';
     const isBounce = rs === 'bounced' || rs === 'delivery_delayed';
-    const hasReply = it.status === 'sent' && rs && rs !== 'awaiting_reply' && !isBounce;
+    const isRej = rs === 'rejected';
+    const hasReply = it.status === 'sent' && rs && rs !== 'awaiting_reply' && !isBounce && !isRej;
     const hasDeliveryIssue = it.status === 'sent' && isBounce;
     return `
       <article class="app-card ${hasReply ? 'needs-action' : ''} ${rs === 'bounced' || rs === 'rejected' ? 'rejected-card' : ''}">

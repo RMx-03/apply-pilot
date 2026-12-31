@@ -385,6 +385,14 @@ def test_human_writer_strips_ai_tells_and_answers_subjective():
     assert "Northstar Cloud" in ans
     assert audit_human_writing(ans) == []
 
+    # Legal/disciplinary/medical disclosures must return "No", never an engineering essay
+    for q in (
+        "Have you ever been given a disciplinary warning or been dismissed by any of your previous employers?",
+        "Have you ever been convicted of a criminal offence? If yes, please provide details.",
+        "Do you have any medical condition, injury or illness which may affect your ability to work?",
+    ):
+        assert answer_subjective_question(q) == "No"
+
 
 def test_yoe_policy_gate_enforces_candidate_window():
     from job_automation.scoring import evaluate_yoe_policy
@@ -1170,6 +1178,120 @@ def test_human_writer_and_cover_letter_balance_enterprise_and_public_projects():
     assert "DocPilot" in cl_rag and "CivicSpark Labs" in cl_rag and "ChromaDB" not in cl_rag
     assert audit_human_writing(cl_rag) == []
     assert kb.check_confidential(cl_rag) == []
+
+    # 6. No PR / commit / test-file vanity counts anywhere in answers, cover letters, or ATS samples
+    import re
+    vanity_re = re.compile(r"\b(?:\d+\s+(?:prs?|commits?|merged|test\s+files?)|\d+-commit|81\s+of\s+83)\b", re.I)
+    prompts = [
+        "Describe a system integration you built.",
+        "What is the most impressive project you have built?",
+        "Tell us about something that failed in production and how you debugged it.",
+        "Describe a difficult technical decision or trade-off.",
+        "Why are you interested in Acme?",
+        "Tell us about your AI agent and MCP experience.",
+        "Describe your LLM and RAG work.",
+        "What is your AWS and Docker experience?",
+        "Describe your SQL and PostgreSQL work.",
+        "What is your Python and FastAPI backend experience?",
+        "Tell us about your recent projects or GitHub work.",
+        "Tell us about yourself.",
+    ]
+    for p in prompts:
+        ans = answer_subjective_question(p, company="Acme", title="AI Systems Engineer")
+        assert not vanity_re.search(ans), f"Vanity count in answer for {p!r}: {ans}"
+    for txt in (cl_java, cl_rag, ws, os_val):
+        assert not vanity_re.search(txt), f"Vanity count in text: {txt}"
+
+
+def test_ats_matches_british_current_organisation():
+    val, key = _match_field_value("Current Organisation", {"current_company": "Northstar Cloud"}, True)
+    assert val == "Northstar Cloud"
+    assert key == "current_company"
+
+
+def test_match_experience_bucket_handles_ranges_and_plus():
+    from job_automation.ats_filler import CONFIRMATION_PATTERNS, _match_experience_bucket
+
+    assert _match_experience_bucket(
+        ["Select...", "0 - 1 year (Fresher)", "1 - 3 years", "3 - 5 years", "5 - 8 years", "8+ years"],
+        2.5,
+    ) == "1 - 3 years"
+    assert _match_experience_bucket(["Select...", "0-2 yrs", "2-4 yrs", "4-6 yrs"], 2.5) == "2-4 yrs"
+    assert _match_experience_bucket(["Select...", "1+ years", "2+ years", "5+ years"], 2.5) == "2+ years"
+    assert _match_experience_bucket(["Select...", "1", "2", "3", "4+"], 2.5) == "2"
+    assert _match_experience_bucket(["Select...", "5 - 8 years", "8+ years"], 2.5) is None
+    assert CONFIRMATION_PATTERNS.search("Resume submitted!")
+
+
+def test_scoring_allows_sde_1_2_blocks_sde_3():
+    kb = CandidateKB()
+    jd = "Build backend REST APIs and microservices using Python, FastAPI, PostgreSQL, Redis, and Docker on AWS. Remote India."
+    ev1 = evaluate_job(kb, {"company": "Acme", "title": "SDE I - Backend", "location": "India Fully remote", "remote_type": "remote", "jd_text": jd})
+    ev2 = evaluate_job(kb, {"company": "Acme", "title": "Backend - SDE - II", "location": "India Fully remote", "remote_type": "remote", "jd_text": jd})
+    ev3 = evaluate_job(kb, {"company": "Acme", "title": "SDE III - Backend", "location": "India Fully remote", "remote_type": "remote", "jd_text": jd})
+    assert ev1["policy_eligible"] is True
+    assert ev2["policy_eligible"] is True
+    assert ev3["policy_eligible"] is False
+
+
+def test_email_tracker_strips_quoted_reply_and_classifies_polite_declines_and_support():
+    from job_automation.email_tracker import classify_application_email, is_support_auto_reply
+
+    # 1. Quoted "quick intro call" must NOT trigger interview_invite; decline -> rejected
+    quoted_decline = (
+        "Hi Alex - Thank you for reaching out and for your interest in joining Acme AI. "
+        "At the moment, there are no opportunities that align with your skill set. "
+        "Happy to keep you in mind for future roles that are a closer fit!\n\n"
+        "Jordan\n\n"
+        "On Fri, Dec 25, 2026 at 1:38 PM, Alex Rivera <alex.rivera@example.com> wrote:\n"
+        "> Let me know if it makes sense to connect for a quick intro call.\n"
+    )
+    assert classify_application_email("Re: AI Systems Engineer interest - Alex Rivera", quoted_decline)["stage"] == "rejected"
+
+    # 2. Polite decline -> rejected
+    polite_decline = (
+        "Hi Alex,\n\nWe aren't offering Software Engineer roles, or any remote or contract "
+        "opportunities open to candidates in India at this time, and we don't offer visa sponsorship."
+    )
+    assert classify_application_email("Re: Software Engineer - Alex Rivera", polite_decline)["stage"] == "rejected"
+
+    # 3. Automated not-currently-hiring reply -> rejected
+    paused_body = "Hi there! You are receiving this automated response since we are not currently hiring or offering internships."
+    assert classify_application_email("Re: Alex Rivera - Software Engineer (OrbitChat)", paused_body)["stage"] == "rejected"
+
+    # 4. Member Support auto-ticket -> support auto-reply
+    support_ticket = (
+        "Thank you for reaching out to Contoso Health Member Support! "
+        "We have received your email and will respond soon. We have created 1610526 to track this conversation."
+    )
+    assert is_support_auto_reply("Contoso Health has received your email!", support_ticket) is True
+
+    # 5. Support-only channel bounce & Spanish help bot -> support auto-reply
+    support_only = (
+        "Thanks for your interest in Globex. This channel is only for support to Globex app users, "
+        "so I can't reopen applications or pass notes to the hiring team."
+    )
+    assert is_support_auto_reply("Re: Application for Full Stack Software Engineer (Alex Rivera)", support_only) is True
+    support_es = "Hola! ¿Pude ayudarte con lo que necesitabas o te ayudo con algo mas? Centro de ayuda: https://help.globex.example"
+    assert is_support_auto_reply("Re: Application for Full Stack Software Engineer (Alex Rivera)", support_es) is True
+
+    # 6. "not looking to fill this role" -> rejected
+    not_filling = (
+        "Hi Alex, Thank you for reaching out and sharing your resume and profile with us. "
+        "We appreciate your interest in Northwind, but we are currently not looking to fill this role."
+    )
+    assert classify_application_email("Re: Full Stack Software Engineer - Alex Rivera", not_filling)["stage"] == "rejected"
+
+    # 7. Experience mismatch polite decline -> rejected
+    mismatch_body = (
+        "Hi Alex, Unfortunately, this role requires 8+ years of experience, "
+        "so it wouldn't be the best fit at this time. Please keep an eye on our careers page."
+    )
+    assert classify_application_email("Re: Application for Backend Software Engineer (Alex Rivera)", mismatch_body)["stage"] == "rejected"
+
+    # 8. Generic unavailable / closed position wording -> rejected
+    assert classify_application_email("Application update", "This position is no longer available.")["stage"] == "rejected"
+    assert classify_application_email("Application update", "This role is not available.")["stage"] == "rejected"
 
 
 

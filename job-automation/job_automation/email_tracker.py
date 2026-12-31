@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from typing import Any
 from urllib.parse import urlparse
 
@@ -312,10 +313,19 @@ REJECTION_PATTERNS = [
         r"(?:have|has|were|was)\s+not\s+(?:been\s+)?(?:selected|shortlisted)|"
         r"not\s+selected\s+for\s+further\s+consideration|"
         r"regret\s+to\s+inform|we\s+regret\s+(?:that|to)|"
+        r"(?:position|role|job|opening|vacancy)\s+(?:is|has\s+been)\s+(?:no\s+longer\s+(?:available|open)|not\s+available|closed|filled|paused|on\s+hold|cancelled|canceled)|"
         r"(?:position|role|requirement|opening|vacancy)\s+has\s+been\s+(?:closed|filled)|"
+        r"we\s+have\s+(?:since\s+)?filled\s+(?:the|this)\s+(?:position|role)|"
+        r"no\s+longer\s+accepting\s+applications|"
         r"no\s+longer\s+hiring|"
+        r"not\s+currently\s+hiring|"
+        r"(?:currently\s+)?not\s+(?:looking\s+to\s+fill|filling|actively\s+hiring|hiring\s+for)\s+(?:this|the|any)\s+(?:role|position|opening)|"
+        r"(?:wouldn't|would\s+not|isn't|is\s+not)\s+(?:be\s+)?(?:the\s+best|a\s+good|a\s+strong|a)\s+(?:fit|match)|"
+        r"no\s+(?:current\s+)?(?:openings?|opportunities|positions?|roles?)\s+that\s+(?:align|match|fit)|"
+        r"(?:aren't|are\s+not)\s+offering\s+[^.!?\n]{0,80}\b(?:roles?|positions?|opportunities)\b|"
         r"(?:we(?:'re| are)\s+)?not\s+hiring\s+(?:right\s+now|at\s+this\s+time|currently|for\s+this)|"
-        r"\bunfortunately[\s,]+(?:we\s+(?:have\s+decided|won't|will\s+not|cannot|aren't|are\s+not|had\s+to|must)|"
+        r"\bunfortunately[\s,]+(?:this\s+(?:role|position)\s+(?:requires|is\s+no\s+longer|has\s+been)|"
+        r"we\s+(?:have\s+decided|won't|will\s+not|cannot|aren't|are\s+not|had\s+to|must)|"
         r"your\s+application\s+(?:was|has)\s+not|"
         r"at\s+this\s+time\s+this\s+(?:particular\s+)?(?:requirement|position|role)\s+has\s+been\s+(?:closed|filled))",
         re.IGNORECASE,
@@ -339,7 +349,13 @@ SUPPORT_AUTO_REPLY_PATTERNS = [
         r"how\s+would\s+you\s+rate\s+(?:the\s+)?support|"
         r"customer\s+satisfaction\s+survey|"
         r"your\s+(?:support\s+)?request\s*\(#?\d+\)\s+has\s+been\s+received|"
-        r"support\s+ticket\s*#?\d+",
+        r"support\s+ticket\s*#?\d+|"
+        r"reaching\s+out\s+to\s+[^\n]{0,60}\bmember\s+support\b|"
+        r"we\s+have\s+created\s+#?\d+\s+to\s+track\s+this\s+conversation|"
+        r"this\s+channel\s+is\s+only\s+for\s+support|"
+        r"pude\s+ayudarte\s+con\s+lo\s+que\s+necesitabas|"
+        r"canal\s+de\s+experiencia|"
+        r"centro\s+de\s+ayuda",
         re.IGNORECASE,
     ),
 ]
@@ -363,6 +379,17 @@ BULK_HIRING_GMAIL_QUERY = (
     'greenhouse OR ashby OR lever OR paylocity OR growhire OR pinpoint OR pyjamahr OR '
     'dover OR rippling OR "thank you for" OR "thankyou for" OR "thanks for" OR '
     '"next step" OR "move forward" OR "moving forward")'
+)
+
+BULK_REJECTION_GMAIL_QUERY = (
+    "in:inbox -in:sent -in:drafts -in:trash newer_than:60d "
+    "-from:substack.com -from:linkedin.com -from:indeed.com -from:glassdoor.com "
+    "-from:naukri.com -from:wellfound.com -from:mailer-daemon@googlemail.com "
+    '(unfortunately OR regret OR "no longer available" OR "not available" OR "no longer open" OR '
+    '"position is closed" OR "position has been filled" OR "role has been filled" OR '
+    '"not moving forward" OR "not to move forward" OR "decided not to" OR "other candidates" OR '
+    '"other applicants" OR "not selected" OR "not shortlisted" OR "unable to move forward" OR '
+    '"not looking to fill" OR "not a fit" OR "not the best fit" OR "on hold" OR "position closed")'
 )
 
 
@@ -643,6 +670,32 @@ def _normalize_quotes(text: str) -> str:
     )
 
 
+def _strip_quoted_reply(body: str) -> str:
+    """Strip Gmail/Superhuman/Outlook quoted reply history so the sender's own text isn't misclassified."""
+    raw = _normalize_quotes(body or "")
+    lines = raw.splitlines()
+    kept: list[str] = []
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if re.match(r"^On\s+.{5,160}\bwrote:\s*$", stripped, re.IGNORECASE):
+            break
+        if re.match(r"^On\s+.{5,160}$", stripped, re.IGNORECASE) and idx + 1 < len(lines) and re.match(r"^wrote:\s*$", lines[idx + 1].strip(), re.IGNORECASE):
+            break
+        if re.match(r"^-{2,}\s*Original Message\s*-{2,}", stripped, re.IGNORECASE):
+            break
+        if re.match(r"^_{5,}\s*$", stripped):
+            break
+        if re.match(r"^From:\s+.+@.+", stripped, re.IGNORECASE) and idx + 1 < len(lines):
+            nxt = "\n".join(lines[idx + 1 : idx + 4])
+            if re.search(r"^(?:Sent|Date|Subject):", nxt, re.IGNORECASE | re.MULTILINE):
+                break
+        if stripped.startswith(">"):
+            continue
+        kept.append(line)
+    cleaned = "\n".join(kept).strip()
+    return cleaned if cleaned else raw
+
+
 def _strip_conditional_boilerplate(body: str) -> str:
     cleaned = _normalize_quotes(body or "")
     for pat in CONDITIONAL_BOILERPLATE_PATTERNS:
@@ -658,7 +711,7 @@ def is_support_auto_reply(subject: str, body: str) -> bool:
 def classify_application_email(subject: str, body: str) -> dict[str, Any]:
     """Classify a verified company email into stage, ack boolean, and concrete follow-up action items."""
     subj = _normalize_quotes(subject or "")
-    raw_body = _normalize_quotes(body or "")
+    raw_body = _strip_quoted_reply(body or "")
     non_cond_body = _strip_conditional_boilerplate(raw_body)
     non_cond_text = f"{subj}\n{non_cond_body}"
     full_text = f"{subj}\n{raw_body}"
@@ -998,6 +1051,10 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
         }
 
     all_msgs, errors = _fetch_bulk_hiring_messages(gmail_bin, max_messages=max(250, len(records) * 2))
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        rej_msgs, rej_errs = _fetch_query_messages(gmail_bin, BULK_REJECTION_GMAIL_QUERY, max_messages=200)
+        errors.extend(rej_errs)
+        all_msgs = list(all_msgs) + list(rej_msgs)
     if errors and not all_msgs:
         return {
             "checked": len(records),
@@ -1213,13 +1270,14 @@ def check_application_emails(db: ApplicationDB, *, max_per_company: int = 5) -> 
 def _fetch_query_messages(gmail_bin: str, query: str, *, max_messages: int = 100) -> tuple[list[dict[str, Any]], list[str]]:
     """Run a targeted Gmail readonly search + concurrent stream get (supports mocked direct JSON responses)."""
     errors: list[str] = []
-    proc = subprocess.run(
-        [gmail_bin, "readonly", "search", "--max", str(max_messages), "--json", "--", query],
-        capture_output=True,
-        text=True,
-        timeout=45,
-        check=False,
-    )
+    cmd = [gmail_bin, "readonly", "search", "--max", str(max_messages), "--json", "--", query]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
+    if proc.returncode != 0:
+        err_low = f"{proc.stderr or ''} {proc.stdout or ''}".lower()
+        if any(m in err_low for m in ("total query cost", "units per minute", "ratelimitexceeded")):
+            if not os.environ.get("PYTEST_CURRENT_TEST"):
+                time.sleep(25)
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
     if proc.returncode != 0:
         errors.append(f"Gmail outreach search failed: {(proc.stderr or proc.stdout or '').strip()[:200]}")
         return [], errors
@@ -1369,6 +1427,8 @@ def check_outreach_replies(db: ApplicationDB, gmail_bin: str) -> dict[str, Any]:
     seen_mids: set[str] = set()
     errors: list[str] = []
     for i in range(0, len(query_terms), 25):
+        if i > 0 and not os.environ.get("PYTEST_CURRENT_TEST"):
+            time.sleep(1.5)
         chunk = query_terms[i : i + 25]
         from_clause = " OR ".join(f"from:{term}" for term in chunk)
         q = f"in:inbox -in:sent -in:drafts -in:spam -in:trash newer_than:45d ({from_clause})"

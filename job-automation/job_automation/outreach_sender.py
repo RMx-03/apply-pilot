@@ -137,7 +137,32 @@ def send_outreach_email_via_gmail(
             "",
             "--json",
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
+        except subprocess.TimeoutExpired as exc:
+            # Check Sent folder first so a slow CLI response after delivery never triggers a duplicate send
+            try:
+                p_sent = subprocess.run(
+                    [cli, "readonly", "search", "--max", "1", "--json", "--", f"in:sent to:{recipient_email.strip()} newer_than:1d"],
+                    capture_output=True,
+                    text=True,
+                    timeout=25,
+                    check=False,
+                )
+                if p_sent.returncode == 0 and (p_sent.stdout or "").strip() not in ("", "null"):
+                    arr = json.loads(p_sent.stdout)
+                    if isinstance(arr, list) and arr and isinstance(arr[0], dict):
+                        mid = str(arr[0].get("id") or "")
+                        tid = str(arr[0].get("threadId") or mid)
+                        if mid:
+                            return {
+                                "message_id": mid,
+                                "thread_id": tid,
+                                "thread_url": f"https://mail.google.com/mail/u/0/#all/{tid}",
+                            }
+            except Exception:
+                pass
+            raise OutreachTransientQuotaError(f"Gmail send timed out after 120s for {recipient_email.strip()}") from exc
         combined = f"{proc.stdout or ''}\n{proc.stderr or ''}".strip()
         if proc.returncode != 0:
             low = combined.lower()
